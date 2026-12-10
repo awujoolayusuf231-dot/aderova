@@ -28,3 +28,8 @@ The public `website-lead` endpoint is protected by the site write key, exact reg
 Because the embedded form is hosted on a different origin, the landing page cannot read its internal “Thank you for order” message. This workflow therefore requires the visitor to confirm the submission and re-enter their contact details. It does not prove that the provider accepted the order or that payment succeeded.
 
 UTM parameters and `fbclid` are stored on the CRM lead. The form provider's private submission payload is not accessible through this integration.
+
+
+## Multiple forms under one company
+
+A client workspace can use one registered website key for its website and generate a separate conversion snippet for each iframe or form. Give every snippet a clear Form / iframe name (for example, Main order form, Wholesale enquiry, or WhatsApp callback) and paste the matching iframe URL before copying that snippet. Each captured lead is saved to the same client workspace and carries its source_label, so the Leads list and Kanban card identify which form generated it. This does not require a separate ad campaign or a separate client workspace. The form label is a source identifier, not a campaign attribution field.
