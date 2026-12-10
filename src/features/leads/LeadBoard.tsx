@@ -81,7 +81,7 @@ export function LeadBoard({ rows, base, movingId, onMove }: LeadBoardProps) {
                     className={cn('cursor-grab rounded-lg border border-line bg-white p-3 shadow-card active:cursor-grabbing', movingId === lead.id && 'opacity-60')}>
                     <Link to={`${base}/${lead.id}`} draggable={false} className="block text-sm font-semibold text-ink hover:text-cobalt">{lead.customer_name}</Link>
                     {lead.customer_company ? <p className="truncate text-xs text-muted">{lead.customer_company}</p> : null}
-                    <p className="mt-1 text-xs text-muted">{LEAD_SOURCE_LABELS[lead.source]}{lead.campaign_name ? ` · ${lead.campaign_name}` : ''}</p>
+                    <p className="mt-1 text-xs text-muted">{LEAD_SOURCE_LABELS[lead.source]}{lead.source_label ? ` · ${lead.source_label}` : ''}{lead.campaign_name ? ` · ${lead.campaign_name}` : ''}</p>
                     {lead.follow_up_at ? (
                       <p className={cn('mt-1 flex items-center gap-1 text-xs', isOverdue(lead.follow_up_at, lead.status) ? 'font-semibold text-danger' : 'text-muted')}>
                         <Icon name="event" className="text-[14px]" />{isOverdue(lead.follow_up_at, lead.status) ? 'Overdue ' : ''}{formatDate(lead.follow_up_at)}
