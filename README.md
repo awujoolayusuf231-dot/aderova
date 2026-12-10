@@ -226,3 +226,19 @@ The `onesignal-dispatch` Edge Function is deployed with JWT verification disable
 - Added the service-role-only `claim_due_report_schedules` RPC and `report-scheduler` Edge Function. It emails a secure sign-in link to the previous completed week/month report using OneSignal; it does not attach client data to email.
 - The hourly `aderova-pulse-report-scheduler` cron job is created paused. Configure `ONESIGNAL_APP_ID`, `ONESIGNAL_REST_API_KEY`, and `APP_URL` as Edge Function secrets, then enable the cron job. Recipients must have an eligible OneSignal email subscription.
 - Apply migrations `20261210120000_scheduled_client_reports.sql`, `20261210120500_scheduled_report_permissions_hardening.sql`, and `20261210121000_scheduled_report_recipient_access_refresh.sql` before deploying the Edge Function. Recipients are revalidated as active at delivery time.
+
+
+## Stage 3.11 — source-currency and sync reliability
+
+- Meta campaign spend is stored in the ad account's actual currency, not the client's reporting currency. The sync reads each account currency, imports 90 days of daily insights with pagination, and imports campaign/ad-set budgets where the provider exposes a consistent budget type.
+- Existing campaign UUIDs and metric history are preserved during repeat syncs. The trusted service role can correct a provider-sourced campaign currency after metrics exist; browser-authenticated users cannot relabel historical spend.
+- Apply `20261210150000_meta_currency_and_website_lead_tracking.sql` and then `20261210170000_fix_provider_currency_sync.sql` before running the updated sync. The live project migration history currently stops at `20261210141539`; the later migration files are not yet applied.
+- Meta's cross-origin form limitation is handled with an explicit post-submission confirmation flow. It creates a CRM lead and fires a Meta `Lead` event only after the lead is saved. It does not create a paid order or fire `Purchase`.
+
+## Stage 3.12 — installable PWA and final launch gate
+
+- Added the PWA install prompt, iOS Add to Home Screen guidance, offline fallback page, and service-worker asset caching.
+- PWA caching is integrated into the existing `OneSignalSDKWorker.js` root-scope worker. Do not register a separate root-scope service worker; doing so can replace OneSignal browser-push handling.
+- The worker caches only same-origin static assets and the offline page. It never caches Supabase API/auth/storage/functions responses or user-specific CRM data. Live workspace operations still require an internet connection.
+- See `docs/stage-3-launch-checklist.md` for the migration, sync, reporting, OneSignal, PWA and production validation gates.
+- Implementation is prepared for review; do not call production launch complete until the migrations, frontend build, Edge Functions and live provider/PWA checks pass on the deployed commit.
