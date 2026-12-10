@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent, type TouchEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type TouchEvent } from 'react';
 import { Link } from 'react-router';
 import { Icon } from '@/components/ui/Icon';
 import { cn, initials } from '@/lib/utils';
@@ -22,7 +22,16 @@ interface TouchOrigin { id: string; x: number; y: number }
 /** Desktop uses native drag-and-drop. Touch users can swipe a card horizontally into another status column. */
 export function LeadBoard({ rows, base, movingId, onMove }: LeadBoardProps) {
   const [dragOver, setDragOver] = useState<LeadStatus | null>(null);
+  const [nativeDrag, setNativeDrag] = useState(false);
   const touchOrigin = useRef<TouchOrigin | null>(null);
+
+  useEffect(() => {
+    const media = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const update = () => setNativeDrag(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
 
   const drop = (status: LeadStatus, e: DragEvent) => {
     e.preventDefault();
@@ -67,7 +76,7 @@ export function LeadBoard({ rows, base, movingId, onMove }: LeadBoardProps) {
               </header>
               <ul className="space-y-2">
                 {items.map((lead) => (
-                  <li key={lead.id} draggable onTouchStart={(e) => touchStart(lead, e)} onTouchEnd={touchEnd}
+                  <li key={lead.id} draggable={nativeDrag} onTouchStart={(e) => touchStart(lead, e)} onTouchEnd={touchEnd}
                     onDragStart={(e) => { e.dataTransfer.setData('text/plain', lead.id); e.dataTransfer.effectAllowed = 'move'; }}
                     className={cn('cursor-grab rounded-lg border border-line bg-white p-3 shadow-card active:cursor-grabbing', movingId === lead.id && 'opacity-60')}>
                     <Link to={`${base}/${lead.id}`} draggable={false} className="block text-sm font-semibold text-ink hover:text-cobalt">{lead.customer_name}</Link>
