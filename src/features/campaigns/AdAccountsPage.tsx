@@ -90,6 +90,7 @@ export function AdAccountsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [notice, setNotice] = useState<string | null>(null);
   const [connectingPlatform, setConnectingPlatform] = useState<'meta' | 'tiktok' | 'google' | null>(null);
+  const [metaAccountId, setMetaAccountId] = useState('');
   const [editing, setEditing] = useState<AdAccountRow | 'new' | null>(null);
   const [removing, setRemoving] = useState<AdAccountRow | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -102,12 +103,17 @@ export function AdAccountsPage() {
     if (result === 'connected') setNotice(`${searchParams.get('platform') ?? 'Advertising'} connection completed. ${searchParams.get('accounts') ?? '0'} account(s) discovered.`);
     else if (result === 'denied') setNotice('The advertising platform authorization was cancelled.');
     else if (result === 'expired') setNotice('The connection request expired. Please try again.');
+    else if (result === 'account_selection_required') setNotice(`Meta can see ${searchParams.get('accounts') ?? 'multiple'} ad accounts. Enter the exact account ID below and reconnect. No accounts were assigned automatically.`);
     else setNotice('The advertising platform connection could not be completed. Please try again.');
     const next = new URLSearchParams(searchParams); next.delete('oauth'); next.delete('platform'); next.delete('accounts'); setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
 
   const connect = useMutation({
-    mutationFn: (platform: 'meta' | 'tiktok' | 'google') => { setConnectingPlatform(platform); return startAdPlatformConnection(connectClientId, platform); },
+    mutationFn: (platform: 'meta' | 'tiktok' | 'google') => {
+      if (platform === 'meta' && metaAccountId.trim() && !/^(act_)?[0-9]{5,30}$/.test(metaAccountId.trim())) throw new Error('Enter a valid numeric Meta ad account ID.');
+      setConnectingPlatform(platform);
+      return startAdPlatformConnection(connectClientId, platform, metaAccountId);
+    },
     onSuccess: (url) => { window.location.assign(url); },
     onError: (e) => { setError(errorMessage(e)); setConnectingPlatform(null); },
   });
@@ -158,6 +164,7 @@ export function AdAccountsPage() {
           <div className="flex items-center gap-2"><StatusPill tone="info">Stage 3</StatusPill><Button icon="sync" disabled={!connectClientId || sync.isPending || (connections.data ?? []).length === 0} loading={sync.isPending} onClick={() => { setError(null); sync.mutate(); }}>Sync now</Button></div>
         </div>
         <div className="mb-4 max-w-sm"><Select label="Client workspace to connect" value={connectClientId} onChange={(e) => setFilter(e.target.value)}><option value="">Choose a client</option>{activeClients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></div>
+        <div className="mb-3 max-w-sm"><Input label="Meta ad account ID (optional)" value={metaAccountId} onChange={(e) => setMetaAccountId(e.target.value)} placeholder="e.g. 123456789012345" hint="If your Business Portfolio has multiple client ad accounts, enter the exact account ID to connect only that account. Find it in Meta Ads Manager under Account settings." /></div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {([['meta','Meta Ads','campaign'],['tiktok','TikTok Ads','video_library'],['google','Google Ads','search']] as const).map(([platform,label,icon]) => <Button key={platform} icon={icon} disabled={!connectClientId || connect.isPending} loading={connectingPlatform === platform && connect.isPending} variant="secondary" onClick={() => connect.mutate(platform)}>Connect {label}</Button>)}
         </div>
