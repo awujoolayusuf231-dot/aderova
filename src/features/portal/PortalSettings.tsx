@@ -50,7 +50,7 @@ export function PortalSettings() {
           <p className="mt-4 text-xs text-muted">Your reporting currency ({o.base_currency}) is managed by your agency.</p>
         </Card>
         <MembersPanel orgId={o.id} kind="client" actorRole={membership.role} actorUserId={user.id} title="Your team" />
-        <div className="max-w-3xl"><NotificationPreferences userId={user.id} /></div>
+        <div className="max-w-3xl"><NotificationPreferences userId={user.id} userEmail={user.email} userEmailVerified={Boolean(user.email_confirmed_at)} /></div>
       </div>
     </>
   );

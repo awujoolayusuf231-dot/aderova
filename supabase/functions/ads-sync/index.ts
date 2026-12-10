@@ -13,6 +13,14 @@ const cors = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 const encoder = new TextEncoder();
 const hexToBytes = (hex: string) => new Uint8Array((hex.match(/.{1,2}/g) ?? []).map((x) => parseInt(x, 16)));
+async function encrypt(value: string) {
+  const raw = Deno.env.get('ADS_TOKEN_ENCRYPTION_KEY') ?? '';
+  if (!/^[a-f0-9]{64}$/i.test(raw)) throw new Error('ADS_TOKEN_ENCRYPTION_KEY is not configured.');
+  const key = await crypto.subtle.importKey('raw', hexToBytes(raw), 'AES-GCM', false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoder.encode(value));
+  return btoa(String.fromCharCode(...new Uint8Array([...iv, ...new Uint8Array(cipher)])));
+}
 async function decrypt(value: string) {
   const raw = Deno.env.get('ADS_TOKEN_ENCRYPTION_KEY') ?? '';
   if (!/^[a-f0-9]{64}$/i.test(raw)) throw new Error('ADS_TOKEN_ENCRYPTION_KEY is not configured.');
@@ -25,7 +33,7 @@ function required(name: string) { const v = Deno.env.get(name); if (!v) throw ne
 async function providerJson(url: string, init?: RequestInit) {
   const response = await fetch(url, init);
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error?.message ?? body.error_description ?? body.message ?? `Advertising provider returned ${response.status}.`);
+  if (!response.ok) throw new Error(`${body.error?.message ?? body.error_description ?? body.message ?? 'Advertising provider request failed.'} (HTTP ${response.status})`);
   if (body.code && Number(body.code) !== 0) throw new Error(body.message ?? `Provider error ${body.code}.`);
   return body;
 }
@@ -100,6 +108,82 @@ async function syncGoogle(accountId: string, token: any, range: {start:string;en
   }
   return [...map.values()];
 }
+
+async function refreshProviderToken(connection: any, currentToken: any): Promise<any> {
+  const platform = String(connection.platform);
+  let refreshToken = connection.refresh_ciphertext ? await decrypt(connection.refresh_ciphertext) : currentToken.refresh_token;
+  let refreshed: any;
+
+  if (platform === 'google') {
+    if (!refreshToken) throw new Error('Google Ads authorization has expired. Reconnect this account to continue syncing.');
+    refreshed = await providerJson('https://oauth2.googleapis.com/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: required('GOOGLE_ADS_CLIENT_ID'), client_secret: required('GOOGLE_ADS_CLIENT_SECRET'), refresh_token: refreshToken, grant_type: 'refresh_token' }),
+    });
+  } else if (platform === 'tiktok') {
+    if (!refreshToken) throw new Error('TikTok authorization cannot be refreshed. Reconnect this account.');
+    const result = await providerJson('https://business-api.tiktok.com/open_api/v1.3/oauth2/refresh_token/', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ app_id: required('TIKTOK_APP_ID'), secret: required('TIKTOK_APP_SECRET'), refresh_token: refreshToken }),
+    });
+    refreshed = result.data ?? result;
+  } else if (platform === 'meta') {
+    // Meta uses long-lived access-token exchange rather than a refresh_token grant.
+    refreshed = await providerJson(`https://graph.facebook.com/v23.0/oauth/access_token?${new URLSearchParams({ grant_type: 'fb_exchange_token', client_id: required('META_APP_ID'), client_secret: required('META_APP_SECRET'), fb_exchange_token: currentToken.access_token })}`);
+  } else {
+    throw new Error(`Unsupported advertising platform: ${platform}`);
+  }
+
+  const accessToken = refreshed.access_token;
+  if (!accessToken) throw new Error(`${platform} did not return a refreshed access token. Reconnect this account if the problem continues.`);
+  const nextToken = { ...currentToken, ...refreshed, access_token: accessToken };
+  const nextRefresh = refreshed.refresh_token ?? refreshToken ?? null;
+  delete nextToken.refresh_token;
+  const update: Record<string, unknown> = {
+    token_ciphertext: await encrypt(JSON.stringify(nextToken)),
+    refresh_ciphertext: nextRefresh ? await encrypt(nextRefresh) : null,
+    token_expires_at: refreshed.expires_in ? new Date(Date.now() + Number(refreshed.expires_in) * 1000).toISOString() : null,
+    status: 'connected', last_error: null,
+  };
+  const { error } = await admin.from('ad_platform_connections').update(update).eq('id', connection.id);
+  if (error) throw new Error(`Token refreshed but could not securely save it: ${error.message}`);
+  return nextToken;
+}
+
+async function getUsableToken(connection: any): Promise<any> {
+  const token = JSON.parse(await decrypt(connection.token_ciphertext));
+  if (!connection.token_expires_at) return token;
+  const expiresAt = new Date(connection.token_expires_at).getTime();
+  // Refresh a week early to avoid starting a long report with a near-expiry token.
+  if (Number.isFinite(expiresAt) && expiresAt <= Date.now() + 7 * 24 * 60 * 60 * 1000) {
+    return await refreshProviderToken(connection, token);
+  }
+  return token;
+}
+
+async function saveSyncedCampaign(connection: any, account: any, campaign: NormalizedCampaign) {
+  const identity = { client_org_id: connection.client_org_id, platform: connection.platform, external_campaign_id: campaign.id };
+  const values = {
+    ad_account_id: account.id, name: campaign.name, objective: 'other', status: campaign.status,
+    last_synced_at: new Date().toISOString(), notes: 'Synced automatically from advertising platform.',
+  };
+  const { data: existing, error: lookupError } = await admin.from('campaigns').select('id').match(identity).maybeSingle();
+  if (lookupError) throw lookupError;
+  if (existing?.id) {
+    const { data: saved, error } = await admin.from('campaigns').update(values).eq('id', existing.id).select('id').single();
+    if (error || !saved) throw error ?? new Error(`Could not update campaign ${campaign.name}.`);
+    return saved;
+  }
+  const { data: inserted, error: insertError } = await admin.from('campaigns').insert({ ...identity, ...values }).select('id').maybeSingle();
+  if (!insertError && inserted) return inserted;
+  // A manual and scheduled run can race. On the unique-key race, preserve the row that won.
+  const { data: raced, error: raceLookupError } = await admin.from('campaigns').select('id').match(identity).maybeSingle();
+  if (raceLookupError || !raced?.id) throw insertError ?? raceLookupError ?? new Error(`Could not save campaign ${campaign.name}.`);
+  const { data: saved, error: updateError } = await admin.from('campaigns').update(values).eq('id', raced.id).select('id').single();
+  if (updateError || !saved) throw updateError ?? new Error(`Could not update campaign ${campaign.name}.`);
+  return saved;
+}
+
 async function authorized(userId:string, clientId:string) {
   const { data: memberships, error } = await admin.from('organization_memberships').select('role,organization_id,status,module_permissions').eq('user_id',userId).eq('status','active');
   if (error) throw error;
@@ -113,12 +197,13 @@ async function authorized(userId:string, clientId:string) {
     if (agency.role === 'agency_staff' && agency.module_permissions?.campaigns !== true) throw new Error('Campaigns permission is required.');
   }
 }
-async function syncConnection(connection:any) {
+async function syncConnection(connection:any, triggerSource:'manual'|'scheduled'='manual') {
   const runId = crypto.randomUUID();
-  await admin.from('ad_sync_runs').insert({ id:runId, client_org_id:connection.client_org_id, connection_id:connection.id, platform:connection.platform, status:'running' });
+  await admin.from('ad_platform_connections').update({last_attempt_at:new Date().toISOString()}).eq('id',connection.id);
+  await admin.from('ad_sync_runs').insert({ id:runId, client_org_id:connection.client_org_id, connection_id:connection.id, platform:connection.platform, status:'running', trigger_source:triggerSource });
   let campaignsSeen = 0, metricsWritten = 0;
   try {
-    const token = JSON.parse(await decrypt(connection.token_ciphertext));
+    const token = await getUsableToken(connection);
     const range = lastThirtyDays();
     const { data: accounts, error: accountError } = await admin.from('ad_accounts').select('id,external_account_id,name').eq('connection_id',connection.id);
     if (accountError) throw accountError;
@@ -128,12 +213,7 @@ async function syncConnection(connection:any) {
         : connection.platform === 'tiktok' ? await syncTikTok(account.external_account_id,token,range)
         : await syncGoogle(account.external_account_id,token,range);
       for (const c of campaigns) {
-        const campaignId = crypto.randomUUID();
-        const { data: saved, error: campaignError } = await admin.from('campaigns').upsert({
-          id:campaignId, client_org_id:connection.client_org_id, ad_account_id:account.id, platform:connection.platform,
-          name:c.name, objective:'other', status:c.status, external_campaign_id:c.id, last_synced_at:new Date().toISOString(), notes:'Synced automatically from advertising platform.'
-        }, { onConflict:'client_org_id,platform,external_campaign_id' }).select('id').single();
-        if (campaignError || !saved) throw campaignError ?? new Error(`Could not save campaign ${c.name}.`);
+        const saved = await saveSyncedCampaign(connection, account, c);
         campaignsSeen++;
         const metricRows = c.metrics.filter((m) => /^\d{4}-\d{2}-\d{2}$/.test(m.date)).map((m) => ({
           campaign_id:saved.id, client_org_id:connection.client_org_id, metric_date:m.date, spend:m.spend,
@@ -162,22 +242,38 @@ Deno.serve(async (req:Request) => {
   if (req.method === 'OPTIONS') return new Response('ok',{headers:cors});
   if (req.method !== 'POST') return json({error:'Method not allowed.'},405);
   try {
+    const body = await req.json().catch(() => ({}));
+    if (body.mode === 'scheduled') {
+      const cronSecret = req.headers.get('x-ads-sync-cron-secret') ?? '';
+      if (!cronSecret) return json({error:'Scheduled authorization is required.'},401);
+      const { data:valid, error:validationError } = await admin.rpc('is_ads_sync_cron_secret',{p_secret:cronSecret});
+      if (validationError || valid !== true) return json({error:'Scheduled authorization failed.'},401);
+      const retryBefore = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString();
+      const { data:due, error:connectionError } = await admin.from('ad_platform_connections')
+        .select('id,client_org_id,platform,token_ciphertext,refresh_ciphertext,token_expires_at,status,last_sync_at,last_attempt_at')
+        .in('status',['connected','error']).or(`last_attempt_at.is.null,last_attempt_at.lt.${retryBefore}`)
+        .order('last_attempt_at',{ascending:true,nullsFirst:true}).limit(5);
+      if (connectionError) throw connectionError;
+      const results = [];
+      for (const connection of due ?? []) results.push(await syncConnection(connection,'scheduled'));
+      return json({ok:results.every((r:any)=>r.status==='success'),mode:'scheduled',processed:results.length,results});
+    }
+
     const authHeader = req.headers.get('Authorization') ?? '';
     const jwt = authHeader.replace(/^Bearer\s+/i,'');
     if (!jwt || jwt === authHeader) return json({error:'Sign in to synchronize ad data.'},401);
     const { data:auth,error:authError } = await admin.auth.getUser(jwt);
     if (authError || !auth.user) return json({error:'Your session is invalid or expired.'},401);
-    const body = await req.json();
     const clientId = String(body.client_org_id ?? '');
     if (!/^[0-9a-f-]{36}$/i.test(clientId)) return json({error:'Choose a valid client workspace.'},400);
     await authorized(auth.user.id,clientId);
-    let query = admin.from('ad_platform_connections').select('id,client_org_id,platform,token_ciphertext,status').eq('client_org_id',clientId).in('status',['connected','error']);
+    let query = admin.from('ad_platform_connections').select('id,client_org_id,platform,token_ciphertext,refresh_ciphertext,token_expires_at,status').eq('client_org_id',clientId).in('status',['connected','error']);
     if (body.connection_id) query = query.eq('id',String(body.connection_id));
     const {data:connections,error} = await query;
     if (error) throw error;
     if (!connections?.length) return json({error:'No connected advertising accounts are available for this client.'},404);
     const results = [];
-    for (const connection of connections) results.push(await syncConnection(connection));
+    for (const connection of connections) results.push(await syncConnection(connection,'manual'));
     const failed = results.filter((r:any) => r.status === 'failed').length;
     const partial = results.filter((r:any) => r.status === 'partial').length;
     return json({ok:failed===0 && partial===0, results, summary:{connections:results.length,failed,partial,campaigns_seen:results.reduce((n:any,r:any)=>n+r.campaigns_seen,0),metrics_written:results.reduce((n:any,r:any)=>n+r.metrics_written,0)}});

@@ -9,7 +9,7 @@ import { supabase } from '@/lib/supabase';
 import { NotificationPreferences } from '@/features/notifications/NotificationPreferences';
 
 export function AgencySettingsPage() {
-  const { agency, profile, refresh } = useAuth();
+  const { agency, profile, user, refresh } = useAuth();
   const qc = useQueryClient();
   const [name, setName] = useState(agency?.organization.name ?? '');
   const [industry, setIndustry] = useState(agency?.organization.industry ?? '');
@@ -54,7 +54,7 @@ export function AgencySettingsPage() {
         <Card className="p-5"><h2 className="mb-1 font-semibold text-navy">Agency workspace</h2><p className="mb-4 text-sm text-muted">Workspace details shown across Aderova Pulse.</p><form className="space-y-4" onSubmit={(e) => void saveAgency(e)}><Input label="Agency name" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={160} disabled={!isOwner} /><Input label="Industry" value={industry} onChange={(e) => setIndustry(e.target.value)} maxLength={120} disabled={!isOwner} /><Input label="Website" type="url" value={website} onChange={(e) => setWebsite(e.target.value)} disabled={!isOwner} /><Input label="Workspace time zone" value={timezone} onChange={(e) => setTimezone(e.target.value)} disabled={!isOwner} /><Button type="submit" loading={busy === 'agency'} disabled={!isOwner}>Save agency details</Button>{!isOwner ? <p className="text-xs text-muted">Only the agency owner can change workspace details.</p> : null}</form></Card>
         <Card className="p-5"><h2 className="mb-1 font-semibold text-navy">Your profile</h2><p className="mb-4 text-sm text-muted">These details identify you to your team and clients.</p><form className="space-y-4" onSubmit={(e) => void saveProfile(e)}><Input label="Full name" value={fullName} onChange={(e) => setFullName(e.target.value)} maxLength={120} /><Input label="Email" value={profileEmail} disabled /><Input label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={40} /><Input label="Job title" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} maxLength={100} /><Input label="Your time zone" value={profileTimezone} onChange={(e) => setProfileTimezone(e.target.value)} /><Button type="submit" loading={busy === 'profile'}>Save profile</Button></form></Card>
       </div>
-      <div className="mt-4 max-w-3xl md:mt-6"><NotificationPreferences userId={profileId} /></div>
+      <div className="mt-4 max-w-3xl md:mt-6"><NotificationPreferences userId={profileId} userEmail={profileEmail} userEmailVerified={Boolean(user?.email_confirmed_at)} /></div>
     </>
   );
 }

@@ -30,7 +30,7 @@ export function useMyNotifications() {
   return useQuery({
     queryKey: ['my-notifications'],
     queryFn: async (): Promise<NotificationRow[]> => {
-      const { data, error } = await supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(20);
+      const { data, error } = await supabase.from('notifications').select('*').eq('in_app_visible', true).order('created_at', { ascending: false }).limit(20);
       if (error) throw new Error(error.message);
       return data ?? [];
     },

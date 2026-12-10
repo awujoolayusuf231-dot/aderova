@@ -8,6 +8,8 @@ import { Select } from '@/components/ui/Select';
 import { useClients } from '@/features/clients/api';
 import { supabase } from '@/lib/supabase';
 import type { PortalContext } from '@/app/portal-context';
+import { AttributionReport } from './AttributionReport';
+import { ReportSchedulePanel } from './ReportSchedulePanel';
 
 type ExportKind = 'campaigns' | 'leads' | 'sales';
 const columns: Record<ExportKind, { key: string; label: string }[]> = {
@@ -49,6 +51,7 @@ export function ReportsPage({ mode }: { mode: 'agency' | 'portal' }) {
   const clients = useClients();
   const [selectedClient, setSelectedClient] = useState('');
   const clientId = mode === 'portal' ? outlet?.access.organization.id : selectedClient || clients.data?.[0]?.id;
+  const clientName = mode === 'portal' ? outlet?.access.organization.name : clients.data?.find((client) => client.id === clientId)?.name;
   const [from, setFrom] = useState(() => new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10));
   const [to, setTo] = useState(() => new Date().toISOString().slice(0, 10));
   const [loading, setLoading] = useState<ExportKind | null>(null);
@@ -96,7 +99,9 @@ export function ReportsPage({ mode }: { mode: 'agency' | 'portal' }) {
         ))}
       </div>
       {message ? <p role="status" className="mt-4 rounded-lg bg-cloud px-4 py-3 text-sm text-muted">{message}</p> : null}
-      <p className="mt-4 text-xs text-muted">Exports are generated in your browser. Only records visible to your account's workspace permissions are included. Excel and PDF layouts will be added in a later reporting pass.</p>
+      <AttributionReport clientId={clientId} clientName={clientName} from={from} to={to} />
+      <ReportSchedulePanel clientId={clientId} timezone={mode === 'portal' ? outlet?.access.organization.timezone ?? 'UTC' : clients.data?.find((client) => client.id === clientId)?.timezone ?? 'UTC'} />
+      <p className="mt-4 text-xs text-muted">Exports are generated in your browser. Only records visible to your account's workspace permissions are included.</p>
     </>
   );
 }

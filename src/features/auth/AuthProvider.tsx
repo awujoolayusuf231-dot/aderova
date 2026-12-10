@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import type { OrganizationRow, ProfileRow } from '@/types/database';
 import { AuthContext, type Access, type Area, type AuthContextValue } from './auth-context';
+import { isOneSignalConfigured, getOneSignal } from '@/features/notifications/onesignal';
 
 interface LoadedAccess {
   profile: ProfileRow | null;
@@ -62,6 +63,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const userId = session?.user.id ?? null;
+  const previousOneSignalUser = useRef<string | null>(null);
+
+  // Keep each signed-in Supabase user linked to the same OneSignal identity across browsers.
+  // Email and push subscriptions are only activated when the user has opted in in Settings.
+  useEffect(() => {
+    if (!isOneSignalConfigured) return;
+    let active = true;
+    if (!userId) {
+      if (previousOneSignalUser.current) {
+        void getOneSignal().then((sdk) => sdk.logout()).catch(() => undefined);
+        previousOneSignalUser.current = null;
+      }
+      return () => { active = false; };
+    }
+    void (async () => {
+      try {
+        const sdk = await getOneSignal();
+        if (!active) return;
+        await sdk.login(userId);
+        previousOneSignalUser.current = userId;
+        const { data: preferences, error } = await supabase
+          .from('notification_preferences')
+          .select('email_enabled,push_enabled')
+          .eq('user_id', userId);
+        if (error || !active) return;
+        const emailEnabled = (preferences ?? []).some((item) => item.email_enabled);
+        const pushEnabled = (preferences ?? []).some((item) => item.push_enabled);
+        const email = session?.user.email;
+        if (email) {
+          if (emailEnabled && session?.user.email_confirmed_at) await sdk.User.addEmail(email);
+          else await sdk.User.removeEmail(email);
+        }
+        if (pushEnabled && sdk.Notifications.permission) await sdk.User.PushSubscription.optIn();
+        else if (!pushEnabled) await sdk.User.PushSubscription.optOut();
+      } catch (error) {
+        console.warn('OneSignal identity sync unavailable:', error);
+      }
+    })();
+    return () => { active = false; };
+  }, [userId, session?.user.email]);
   const access = useQuery({
     queryKey: ['access', userId],
     queryFn: () => loadAccess(userId as string),

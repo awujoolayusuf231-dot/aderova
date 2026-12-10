@@ -1,4 +1,4 @@
-// Sends the invitation email through Resend.
+// Sends the invitation email through OneSignal.
 // The invitation itself (and its secret token) is created by the create_invitation SQL function;
 // this function only delivers the link and refuses anyone who cannot see the invitation under RLS.
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -57,10 +57,10 @@ Deno.serve(async (req: Request) => {
     const { data: secret } = await admin.from('invitations').select('token_hash').eq('id', invitationId).single();
     if (!secret || secret.token_hash !== (await sha256Hex(token))) return json({ error: 'invalid_token' }, 403);
 
-    const resendKey = Deno.env.get('RESEND_API_KEY');
-    const from = Deno.env.get('RESEND_FROM');
+    const oneSignalAppId = Deno.env.get('ONESIGNAL_APP_ID');
+    const oneSignalRestKey = Deno.env.get('ONESIGNAL_REST_API_KEY');
     const appUrl = Deno.env.get('APP_URL');
-    if (!resendKey || !from || !appUrl) return json({ sent: false, reason: 'email_not_configured' });
+    if (!oneSignalAppId || !oneSignalRestKey || !appUrl) return json({ sent: false, reason: 'email_not_configured' });
 
     const [{ data: org }, { data: inviter }] = await Promise.all([
       admin.from('organizations').select('name').eq('id', invitation.organization_id).single(),
@@ -84,18 +84,27 @@ Deno.serve(async (req: Request) => {
 <p style="font-size:12px;color:#667085">Aderova Digital &middot; We Build. We Market. We Measure.</p>
 </td></tr></table></body></html>`;
 
-    const res = await fetch('https://api.resend.com/emails', {
+    const emailPayload: Record<string, unknown> = {
+      app_id: oneSignalAppId,
+      email_to: [invitation.email],
+      target_channel: 'email',
+      email_subject: `${inviterName} invited you to ${orgName} on Aderova Pulse`,
+      email_body: html,
+      email_from_name: 'Aderova Pulse',
+      idempotency_key: invitationId,
+    };
+    const fromAddress = Deno.env.get('ONESIGNAL_EMAIL_FROM_ADDRESS');
+    const replyToAddress = Deno.env.get('ONESIGNAL_EMAIL_REPLY_TO_ADDRESS');
+    if (fromAddress) emailPayload.email_from_address = fromAddress;
+    if (replyToAddress) emailPayload.email_reply_to_address = replyToAddress;
+
+    const res = await fetch('https://api.onesignal.com/notifications?c=email', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        from,
-        to: [invitation.email],
-        subject: `${inviterName} invited you to ${orgName} on Aderova Pulse`,
-        html,
-        text: `${inviterName} invited you to ${orgName} on Aderova Pulse as ${roleLabel}.\n\nAccept: ${link}\n\nThe link expires in 7 days.`,
-      }),
+      headers: { Authorization: `Key ${oneSignalRestKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(emailPayload),
     });
-    if (!res.ok) return json({ sent: false, reason: 'provider_error' });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok || typeof result.id !== 'string') return json({ sent: false, reason: 'provider_error' });
     return json({ sent: true });
   } catch (_err) {
     return json({ error: 'internal_error' }, 500);

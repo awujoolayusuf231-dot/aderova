@@ -54,7 +54,7 @@ export type AdAccountRow = {
   created_at: string; updated_at: string;
 };
 export type AdPlatformConnectionRow = { id: string; client_org_id: string; platform: 'meta' | 'tiktok' | 'google'; provider_identity: string | null; account_label: string; scopes: string[]; token_expires_at: string | null; status: 'connected' | 'expired' | 'error' | 'revoked'; last_sync_at: string | null; last_error: string | null; created_by: string | null; created_at: string; updated_at: string };
-export type AdSyncRunRow = { id: string; client_org_id: string; connection_id: string; platform: 'meta' | 'tiktok' | 'google'; status: 'running' | 'success' | 'partial' | 'failed'; campaigns_seen: number; metrics_written: number; error_message: string | null; started_at: string; finished_at: string | null };
+export type AdSyncRunRow = { id: string; client_org_id: string; connection_id: string; platform: 'meta' | 'tiktok' | 'google'; status: 'running' | 'success' | 'partial' | 'failed'; trigger_source: 'manual' | 'scheduled'; campaigns_seen: number; metrics_written: number; error_message: string | null; started_at: string; finished_at: string | null };
 export type CampaignRow = {
   id: string; client_org_id: string; ad_account_id: string | null; name: string; platform: AdPlatform;
   objective: CampaignObjective; status: CampaignStatus; budget_amount: number | null; budget_type: BudgetType | null;
@@ -133,8 +133,12 @@ export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';
 export type ApprovalStatus = 'pending' | 'approved' | 'changes_requested';
 export type TaskRow = { id: string; client_org_id: string; title: string; description: string | null; status: TaskStatus; priority: TaskPriority; due_date: string | null; assigned_to: string | null; created_by: string | null; completed_at: string | null; created_at: string; updated_at: string };
 export type ApprovalRequestRow = { id: string; client_org_id: string; title: string; description: string | null; status: ApprovalStatus; requested_by: string | null; reviewed_by: string | null; review_note: string | null; reviewed_at: string | null; created_at: string; updated_at: string };
-export type NotificationRow = { id: string; user_id: string; client_org_id: string | null; title: string; body: string | null; category: 'task' | 'approval' | 'system'; entity_id: string | null; read_at: string | null; created_at: string };
-export type NotificationPreferenceRow = { user_id: string; category: 'task' | 'approval' | 'system'; in_app_enabled: boolean; updated_at: string };
+export type NotificationRow = { id: string; user_id: string; client_org_id: string | null; title: string; body: string | null; category: 'task' | 'approval' | 'system'; entity_id: string | null; in_app_visible: boolean; read_at: string | null; created_at: string };
+export type NotificationPreferenceRow = { user_id: string; category: 'task' | 'approval' | 'system'; in_app_enabled: boolean; email_enabled: boolean; push_enabled: boolean; updated_at: string };
+export type ReportScheduleRow = { id: string; client_org_id: string; frequency: 'weekly' | 'monthly'; day_of_week: number | null; day_of_month: number | null; send_hour: number; timezone: string; enabled: boolean; next_run_at: string; last_run_at: string | null; locked_until: string | null; created_by: string; created_at: string; updated_at: string };
+export type ReportScheduleRecipientRow = { schedule_id: string; user_id: string; created_at: string };
+export type ReportScheduleRunRow = { id: string; schedule_id: string; period_from: string; period_to: string; status: 'sending' | 'sent' | 'partial' | 'failed'; recipients_count: number; sent_count: number; error_message: string | null; started_at: string; finished_at: string | null };
+export type NotificationDeliveryRow = { id: string; notification_id: string; user_id: string; channel: 'email' | 'push'; status: 'pending' | 'sending' | 'sent' | 'failed' | 'skipped'; attempts: number; next_attempt_at: string; onesignal_message_id: string | null; last_error: string | null; sent_at: string | null; created_at: string; updated_at: string };
 export type WebsiteTrackingSiteRow = { id: string; client_org_id: string; label: string; domain: string; write_key_hash: string; is_active: boolean; created_by: string | null; created_at: string; updated_at: string };
 export type WebsiteEventRow = { id: number; site_id: string; event_id: string; visitor_id: string; session_id: string; event_name: 'page_view' | 'custom'; page_url: string; page_path: string; page_title: string | null; referrer: string | null; utm_source: string | null; utm_medium: string | null; utm_campaign: string | null; utm_term: string | null; utm_content: string | null; device_type: 'mobile' | 'tablet' | 'desktop' | 'unknown'; occurred_at: string; received_at: string };
 
@@ -198,6 +202,10 @@ export type Database = {
       approval_requests: TableDef<ApprovalRequestRow, 'client_org_id' | 'title'>;
       notifications: TableDef<NotificationRow, 'user_id' | 'title' | 'category'>;
       notification_preferences: TableDef<NotificationPreferenceRow, 'user_id' | 'category'>;
+      notification_deliveries: TableDef<NotificationDeliveryRow, 'notification_id' | 'user_id' | 'channel'>;
+      report_schedules: TableDef<ReportScheduleRow, 'client_org_id' | 'frequency' | 'next_run_at' | 'created_by'>;
+      report_schedule_recipients: TableDef<ReportScheduleRecipientRow, 'schedule_id' | 'user_id'>;
+      report_schedule_runs: TableDef<ReportScheduleRunRow, 'schedule_id' | 'period_from' | 'period_to'>;
       website_tracking_sites: TableDef<WebsiteTrackingSiteRow, 'client_org_id' | 'label' | 'domain' | 'write_key_hash'>;
       website_events: TableDef<WebsiteEventRow, 'site_id' | 'event_id' | 'visitor_id' | 'session_id' | 'page_url' | 'page_path' | 'occurred_at'>;
       profiles: TableDef<ProfileRow, 'id' | 'email'>;
@@ -223,6 +231,10 @@ export type Database = {
     };
     Views: { lead_overview: { Row: LeadOverviewRow; Relationships: [] }; order_overview: { Row: OrderOverviewRow; Relationships: [] } };
     Functions: {
+      claim_due_report_schedules: { Args: { p_limit?: number }; Returns: { schedule_id: string; client_org_id: string; frequency: string; day_of_week: number | null; day_of_month: number | null; send_hour: number; timezone: string; recipient_ids: string[] }[] };
+      is_report_schedule_worker_secret: { Args: { p_secret: string }; Returns: boolean };
+      claim_onesignal_notification_deliveries: { Args: { p_limit?: number }; Returns: { delivery_id: string; user_id: string; channel: 'email' | 'push'; title: string; body: string | null; category: string; entity_id: string | null; email: string; channel_enabled: boolean; attempts: number }[] };
+      is_onesignal_dispatch_secret: { Args: { p_secret: string }; Returns: boolean };
       bootstrap_agency_owner: { Args: Record<PropertyKey, never>; Returns: string };
       create_invitation: {
         Args: { p_org: string; p_email: string; p_role: AppRole; p_module_permissions?: Json };
