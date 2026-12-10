@@ -116,7 +116,7 @@ export type LeadRow = {
   follow_up_at: string | null; estimated_value: number | null; lost_reason: string | null; qualified_at: string | null;
   won_at: string | null; lost_at: string | null; created_by: string | null; created_at: string; updated_at: string;
 };
-export type LeadOverviewRow = LeadRow & {
+export type LeadOverviewRow = Omit<LeadRow, 'website_tracking_site_id' | 'tracking_event_id'> & {
   customer_name: string; customer_email: string | null; customer_phone: string | null; customer_company: string | null;
   campaign_name: string | null; assigned_name: string | null; assigned_email: string | null;
 };
