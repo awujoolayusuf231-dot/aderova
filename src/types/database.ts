@@ -50,7 +50,7 @@ export type CampaignEventType = 'created' | 'note' | 'status_change' | 'budget_c
 
 export type AdAccountRow = {
   id: string; client_org_id: string; platform: AdPlatform; name: string; external_account_id: string | null; connection_id: string | null;
-  status: AdAccountStatus; connection: 'manual' | 'api'; notes: string | null; created_by: string | null;
+  status: AdAccountStatus; connection: 'manual' | 'api'; currency: string | null; notes: string | null; created_by: string | null;
   created_at: string; updated_at: string;
 };
 export type AdPlatformConnectionRow = { id: string; client_org_id: string; platform: 'meta' | 'tiktok' | 'google'; provider_identity: string | null; account_label: string; scopes: string[]; token_expires_at: string | null; status: 'connected' | 'expired' | 'error' | 'revoked'; last_sync_at: string | null; last_error: string | null; created_by: string | null; created_at: string; updated_at: string };
@@ -110,7 +110,7 @@ export type CustomerRow = {
   notes: string | null; created_by: string | null; created_at: string; updated_at: string;
 };
 export type LeadRow = {
-  id: string; client_org_id: string; customer_id: string; campaign_id: string | null; status: LeadStatus; source: LeadSource;
+  id: string; client_org_id: string; customer_id: string; campaign_id: string | null; status: LeadStatus; source: LeadSource; website_tracking_site_id: string | null; tracking_event_id: string | null;
   utm_source: string | null; utm_medium: string | null; utm_campaign: string | null; utm_content: string | null;
   utm_term: string | null; click_id: string | null; landing_page: string | null; assigned_to: string | null;
   follow_up_at: string | null; estimated_value: number | null; lost_reason: string | null; qualified_at: string | null;
