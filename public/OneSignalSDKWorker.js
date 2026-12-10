@@ -60,7 +60,7 @@ self.addEventListener('fetch', (event) => {
         const network = fetch(request).then((response) => {
           if (response.ok && response.type === 'basic') cache.put(request, response.clone());
           return response;
-        });
+        }).catch(() => cached || new Response('', { status: 504 }));
         return cached || network;
       })
     );
