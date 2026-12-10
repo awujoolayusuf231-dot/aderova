@@ -77,8 +77,14 @@ function metaObjective(value: unknown): NormalizedCampaign['objective'] {
 }
 
 function metaMinorUnitDivisor(currency: string): number {
-  const zeroDecimal = new Set(['BIF','CLP','DJF','GNF','ISK','JPY','KMF','KRW','MGA','PYG','RWF','UGX','VND','VUV','XAF','XOF','XPF']);
-  return zeroDecimal.has(currency.toUpperCase()) ? 1 : 100;
+  try {
+    const fractionDigits = new Intl.NumberFormat('en-US', { style: 'currency', currency: currency.toUpperCase() })
+      .resolvedOptions().maximumFractionDigits;
+    return 10 ** fractionDigits;
+  } catch {
+    // USD/NGN-style fallback if the runtime does not recognize a provider currency.
+    return 100;
+  }
 }
 
 function metaBudget(value: unknown, currency: string): number | null {
