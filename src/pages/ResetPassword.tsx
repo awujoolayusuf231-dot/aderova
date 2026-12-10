@@ -37,9 +37,22 @@ export function ResetPassword() {
     if (password.length < 10) return setError('Use at least 10 characters.');
     if (password !== confirm) return setError('The passwords do not match.');
     setSaving(true);
-    const { error: updateError } = await supabase.auth.updateUser({ password });
-    setSaving(false);
-    if (updateError) return setError('We could not update the password. Choose a different one or request a new reset link.');
+    if (user.app_metadata?.must_change_password === true) {
+      const { error: functionError } = await supabase.functions.invoke('complete-initial-password-change', {
+        body: { currentPassword: '', newPassword: password },
+      });
+      if (functionError) {
+        setSaving(false);
+        return setError('We could not complete the password setup. Request a fresh reset link and try again.');
+      }
+      const { error: refreshError } = await supabase.auth.refreshSession();
+      setSaving(false);
+      if (refreshError) return setError('Password saved, but your session needs refreshing. Please sign in again.');
+    } else {
+      const { error: updateError } = await supabase.auth.updateUser({ password });
+      setSaving(false);
+      if (updateError) return setError('We could not update the password. Choose a different one or request a new reset link.');
+    }
     navigate('/', { replace: true });
   };
 
