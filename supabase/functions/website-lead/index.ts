@@ -51,6 +51,7 @@ Deno.serve(async (req: Request) => {
   const phoneDigits = phone ? digits(phone) : "";
   const consent = body.consent === true;
   const landingPage = short(body.landing_page, 2048);
+  const sourceLabel = short(body.form_label, 100) ?? "Website form";
 
   if (!writeKey || !isUuid(submissionId)) return json({ error: "Invalid tracking credentials or submission ID." }, 401, origin);
   if (!fullName || fullName.length < 2 || (!email && !phoneDigits) || !consent) {
@@ -106,6 +107,7 @@ Deno.serve(async (req: Request) => {
     client_org_id: site.client_org_id,
     customer_id: customerId,
     source: "website",
+    source_label: sourceLabel,
     website_tracking_site_id: site.id,
     tracking_event_id: submissionId,
     utm_source: tracking("utm_source", 300),
