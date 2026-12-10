@@ -390,7 +390,7 @@ async function syncConnection(connection:any, triggerSource:'manual'|'scheduled'
         const {data:oldAds,error:oldAdsError}=await admin.from('ads').select('id,external_ad_id').eq('ad_account_id',account.id);
         if(oldAdsError)throw oldAdsError;
         for(const old of oldAds??[]){if(!adIds.has(String(old.external_ad_id))){const {error}=await admin.from('ads').update({status:'inactive',effective_status:'inactive',last_synced_at:new Date().toISOString()}).eq('id',old.id);if(error)throw error;}}
-        const adRows = (metaPayload.adMetrics as MetaAdDaily[]).filter(m=>/^\\d{4}-\\d{2}-\\d{2}$/.test(m.date)).flatMap(m=>{
+        const adRows = (metaPayload.adMetrics as MetaAdDaily[]).filter(m=>/^\d{4}-\d{2}-\d{2}$/.test(m.date)).flatMap(m=>{
           const adId=adIds.get(m.external_ad_id); if(!adId)return [];
           return [{client_org_id:connection.client_org_id,ad_id:adId,metric_date:m.date,spend:m.spend,impressions:m.impressions,reach:m.reach,clicks:m.clicks,landing_page_views:m.landing_page_views,cost_per_landing_page_view:m.cost_per_landing_page_view,ctr:m.ctr,cpc:m.cpc,cpm:m.cpm,platform_leads:m.leads,platform_conversions:m.conversions,conversion_value:m.conversion_value,source:'api'}];
         });
