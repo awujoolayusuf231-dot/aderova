@@ -30,6 +30,7 @@ function fail(error: { message: string } | null): void {
 export function useDashboardTotals(f: DashboardFilters, enabled = true) {
   return useQuery({
     queryKey: ['dash-totals', f.from, f.to, f.clientId, f.platform, f.reportCurrency ?? null],
+    refetchInterval: 300_000,
     enabled,
     queryFn: async (): Promise<DashboardTotalsRow[]> => {
       const { data, error } = await supabase.rpc('dashboard_totals', { p_from: f.from, p_to: f.to, p_client: f.clientId, p_platform: f.platform, p_report_currency: f.reportCurrency ?? null });
@@ -44,6 +45,7 @@ export function useDashboardBreakdowns(f: DashboardFilters, currency: string | n
   const enabled = currency !== null && ratesReady;
   const series = useQuery({
     queryKey: ['dash-series', f.from, f.to, f.clientId, f.platform, currency],
+    refetchInterval: 300_000,
     enabled,
     queryFn: async (): Promise<DashboardSeriesRow[]> => {
       const { data, error } = await supabase.rpc('dashboard_series', {
@@ -55,6 +57,7 @@ export function useDashboardBreakdowns(f: DashboardFilters, currency: string | n
   });
   const platforms = useQuery({
     queryKey: ['dash-platforms', f.from, f.to, f.clientId, currency],
+    refetchInterval: 300_000,
     enabled,
     queryFn: async (): Promise<DashboardPlatformRow[]> => {
       const { data, error } = await supabase.rpc('dashboard_by_platform', { p_from: f.from, p_to: f.to, p_client: f.clientId, p_currency: null, p_report_currency: currency });
@@ -64,6 +67,7 @@ export function useDashboardBreakdowns(f: DashboardFilters, currency: string | n
   });
   const clients = useQuery({
     queryKey: ['dash-clients', f.from, f.to, f.platform, currency],
+    refetchInterval: 300_000,
     enabled: enabled && includeClients,
     queryFn: async (): Promise<DashboardClientRow[]> => {
       const { data, error } = await supabase.rpc('dashboard_by_client', { p_from: f.from, p_to: f.to, p_platform: f.platform, p_currency: null, p_report_currency: currency });
