@@ -48,16 +48,16 @@ function actionValue(actions: any[], ...types: string[]) {
   if (!Array.isArray(actions)) return 0;
   return actions.filter((x) => types.includes(String(x.action_type))).reduce((sum, x) => sum + number(x.value), 0);
 }
-function mapStatus(value: unknown): 'active' | 'paused' | 'completed' {
+function mapStatus(value: unknown): 'active' | 'paused' | 'archived' {
   const s = String(value ?? '').toUpperCase();
   if (['ACTIVE','ENABLED','CAMPAIGN_STATUS_ENABLED','2'].includes(s)) return 'active';
   if (['PAUSED','CAMPAIGN_STATUS_PAUSED','3'].includes(s)) return 'paused';
-  return 'completed';
+  return 'archived';
 }
 type NormalizedCampaign = {
   id: string;
   name: string;
-  status: 'active'|'paused'|'completed';
+  status: 'active'|'paused'|'archived';
   currency?: string;
   objective?: 'awareness'|'traffic'|'engagement'|'leads'|'sales'|'app_installs'|'other';
   budget_amount?: number | null;
