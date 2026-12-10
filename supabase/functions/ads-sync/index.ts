@@ -379,11 +379,17 @@ async function syncConnection(connection:any, triggerSource:'manual'|'scheduled'
           const {data:row,error}=await admin.from('ad_sets').upsert({client_org_id:connection.client_org_id,ad_account_id:account.id,campaign_id:campaignIds.get(a.campaign_id)??null,platform:'meta',external_ad_set_id:a.id,external_campaign_id:a.campaign_id,name:a.name,status:a.status,effective_status:a.effective_status,budget_amount:a.daily_budget??a.lifetime_budget,budget_type:a.budget_type,currency:metaPayload.currency,start_time:a.start_time,end_time:a.end_time,last_synced_at:new Date().toISOString(),raw_data:a.raw},{onConflict:'client_org_id,platform,external_ad_set_id'}).select('id').single();
           if(error) throw error; if(row?.id) adSetIds.set(a.id,row.id);
         }
+        const {data:oldAdSets,error:oldAdSetError}=await admin.from('ad_sets').select('id,external_ad_set_id').eq('ad_account_id',account.id);
+        if(oldAdSetError)throw oldAdSetError;
+        for(const old of oldAdSets??[]){if(!adSetIds.has(String(old.external_ad_set_id))){const {error}=await admin.from('ad_sets').update({status:'inactive',effective_status:'inactive',last_synced_at:new Date().toISOString()}).eq('id',old.id);if(error)throw error;}}
         const adIds = new Map<string,string>();
         for (const a of metaPayload.ads as MetaAd[]) {
           const {data:row,error}=await admin.from('ads').upsert({client_org_id:connection.client_org_id,ad_account_id:account.id,campaign_id:campaignIds.get(a.campaign_id)??null,ad_set_id:adSetIds.get(a.adset_id)??null,platform:'meta',external_ad_id:a.id,external_ad_set_id:a.adset_id,external_campaign_id:a.campaign_id,name:a.name,status:a.status,effective_status:a.effective_status,creative_name:a.creative_name,landing_page_url:a.landing_page_url,last_synced_at:new Date().toISOString(),raw_data:a.raw},{onConflict:'client_org_id,platform,external_ad_id'}).select('id').single();
           if(error) throw error; if(row?.id) adIds.set(a.id,row.id);
         }
+        const {data:oldAds,error:oldAdsError}=await admin.from('ads').select('id,external_ad_id').eq('ad_account_id',account.id);
+        if(oldAdsError)throw oldAdsError;
+        for(const old of oldAds??[]){if(!adIds.has(String(old.external_ad_id))){const {error}=await admin.from('ads').update({status:'inactive',effective_status:'inactive',last_synced_at:new Date().toISOString()}).eq('id',old.id);if(error)throw error;}}
         const adRows = (metaPayload.adMetrics as MetaAdDaily[]).filter(m=>/^\\d{4}-\\d{2}-\\d{2}$/.test(m.date)).flatMap(m=>{
           const adId=adIds.get(m.external_ad_id); if(!adId)return [];
           return [{client_org_id:connection.client_org_id,ad_id:adId,metric_date:m.date,spend:m.spend,impressions:m.impressions,reach:m.reach,clicks:m.clicks,landing_page_views:m.landing_page_views,cost_per_landing_page_view:m.cost_per_landing_page_view,ctr:m.ctr,cpc:m.cpc,cpm:m.cpm,platform_leads:m.leads,platform_conversions:m.conversions,conversion_value:m.conversion_value,source:'api'}];
