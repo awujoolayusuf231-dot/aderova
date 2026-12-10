@@ -86,7 +86,7 @@ export function CampaignFormPage() {
   });
   const selectedClient = watch('client_org_id');
   const accounts = useAdAccounts(selectedClient || undefined);
-  const clientCurrency = (clients.data ?? []).find((c) => c.id === selectedClient)?.base_currency;
+  const clientCurrency = editing && existing.data ? existing.data.currency : (clients.data ?? []).find((c) => c.id === selectedClient)?.base_currency;
 
   if (!canWrite) {
     return <Card><EmptyState icon="lock" title="You can't edit campaigns" description="Ask the agency owner for access to the Campaigns module." action={<LinkButton to="/agency/campaigns" variant="secondary">Back to campaigns</LinkButton>} /></Card>;
@@ -159,7 +159,7 @@ export function CampaignFormPage() {
             <textarea id="campaign-notes" rows={4} className="block w-full rounded-lg border border-line-strong bg-white px-3 py-2 text-base text-ink focus:border-cobalt focus:outline-none focus:ring-2 focus:ring-cobalt-ring md:text-sm" {...register('notes')} />
             {errors.notes ? <p className="mt-1.5 text-sm text-danger">{errors.notes.message}</p> : null}
           </div>
-          <p className="text-xs text-muted">Spend is recorded in the client's reporting currency{clientCurrency ? ` (${clientCurrency})` : ''}.</p>
+          <p className="text-xs text-muted">Budget and manually entered spend use this campaign's currency{clientCurrency ? ` (${clientCurrency})` : ''}. Synced campaigns use the connected ad account's currency.</p>
           {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <LinkButton to={editing && campaignId ? `/agency/campaigns/${campaignId}` : '/agency/campaigns'} variant="secondary">Cancel</LinkButton>
