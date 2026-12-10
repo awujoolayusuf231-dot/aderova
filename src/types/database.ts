@@ -78,7 +78,7 @@ export type ImportBatchRow = {
 export type DashboardTotalsRow = {
   currency: string; spend: number; impressions: number; reach: number; clicks: number; platform_leads: number;
   platform_conversions: number; platform_conversion_value: number; campaigns_with_data: number; clients: number;
-  last_updated: string | null;
+  last_updated: string | null; unconverted?: number;
 };
 export type DashboardSeriesRow = {
   metric_date: string; spend: number; impressions: number; clicks: number; platform_leads: number; platform_conversion_value: number;
