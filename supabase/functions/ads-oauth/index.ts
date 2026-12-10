@@ -119,7 +119,12 @@ async function handleCallback(url: URL) {
   if (denied || !code) return redirect(`${app}/agency/ad-accounts?oauth=denied`);
   const platform = oauth.platform as Platform;
   const token = await exchange(platform, code);
-  const accounts = await discoverAccounts(platform, token);
+  const discoveredAccounts = await discoverAccounts(platform, token);
+  const expectedAccountId = typeof oauth.expected_account_id === 'string' ? oauth.expected_account_id.trim().replace(/^act_/, '') : '';
+  if (expectedAccountId && !discoveredAccounts.some((account: any) => String(account.id) === expectedAccountId)) {
+    throw new Error('The selected ad account was not found in the authorized Meta account list. Check the account ID and try again.');
+  }
+  const accounts = expectedAccountId ? discoveredAccounts.filter((account: any) => String(account.id) === expectedAccountId) : discoveredAccounts;
   const encrypted = await encrypt(JSON.stringify(token));
   const providerIdentity = platform === 'google' ? `google-${oauth.user_id}` : `${platform}-${oauth.user_id}`;
   const { data: connection, error: connectionError } = await admin.from('ad_platform_connections').upsert({
@@ -135,6 +140,7 @@ async function handleCallback(url: URL) {
   if (accounts.length > 1) {
     return redirect(`${app}/agency/ad-accounts?oauth=account_selection_required&platform=${platform}&accounts=${accounts.length}`);
   }
+  if (accounts.length === 0) throw new Error('No advertising accounts were returned for this authorization.');
   for (const account of accounts) {
     const { data: existing, error: existingError } = await admin.from('ad_accounts')
       .select('id,client_org_id')
@@ -194,7 +200,9 @@ Deno.serve(async (req) => {
     if (!/^[a-f0-9]{64}$/i.test(encryptionKey)) return json({ error: 'ADS_TOKEN_ENCRYPTION_KEY is missing. Configure the secure token-encryption secret first.' }, 503);
     await admin.from('ad_oauth_states').delete().lt('expires_at', new Date().toISOString());
     const state = `${crypto.randomUUID()}${crypto.randomUUID().replaceAll('-', '')}`;
-    const { error: stateError } = await admin.from('ad_oauth_states').insert({ state_hash: await sha256(state), user_id: auth.user.id, client_org_id: clientId, platform, redirect_uri: callbackUrl });
+    const expectedAccountId = typeof body.expected_account_id === 'string' ? body.expected_account_id.trim().replace(/^act_/, '') : '';
+    if (expectedAccountId && !/^[0-9]{5,30}$/.test(expectedAccountId)) return json({ error: 'Enter a valid numeric Meta ad account ID.' }, 400);
+    const { error: stateError } = await admin.from('ad_oauth_states').insert({ state_hash: await sha256(state), user_id: auth.user.id, client_org_id: clientId, platform, redirect_uri: callbackUrl, expected_account_id: expectedAccountId || null });
     if (stateError) throw stateError;
     return json({ authorization_url: buildAuthUrl(platform, state) });
   } catch (error) {
