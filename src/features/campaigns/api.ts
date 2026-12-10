@@ -231,3 +231,22 @@ export async function disconnectAdPlatformConnection(clientId: string, connectio
   if (error) throw new Error(error.message);
   if (!data?.disconnected) throw new Error(data?.error ?? 'Could not disconnect this advertising account.');
 }
+
+export type AdPerformanceRow = {
+  id:string; name:string; status:string; effective_status:string|null; landing_page_url:string|null;
+  ad_daily_metrics:Array<{metric_date:string;spend:number;impressions:number;reach:number;clicks:number;landing_page_views:number;cost_per_landing_page_view:number|null;ctr:number|null;cpc:number|null;cpm:number|null;platform_leads:number;platform_conversions:number;conversion_value:number}>;
+};
+export function useCampaignAdPerformance(campaignId:string|undefined) {
+  return useQuery({
+    queryKey:['campaign-ad-performance',campaignId],
+    enabled:Boolean(campaignId),
+    staleTime:60_000,
+    refetchInterval:300_000,
+    queryFn:async():Promise<AdPerformanceRow[]>=>{
+      const client=supabase as any;
+      const {data,error}=await client.from('ads').select('id,name,status,effective_status,landing_page_url,ad_daily_metrics(metric_date,spend,impressions,reach,clicks,landing_page_views,cost_per_landing_page_view,ctr,cpc,cpm,platform_leads,platform_conversions,conversion_value)').eq('campaign_id',campaignId).order('name');
+      if(error)throw new Error(error.message);
+      return (data??[]) as AdPerformanceRow[];
+    },
+  });
+}
