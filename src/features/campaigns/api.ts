@@ -239,6 +239,7 @@ export async function disconnectAdPlatformConnection(clientId: string, connectio
 export type AdPerformanceRow = {
   id:string; name:string; status:string; effective_status:string|null; landing_page_url:string|null;
   ad_set:{name:string;budget_amount:number|null;budget_type:string|null;currency:string|null}|null;
+  campaign:{budget_amount:number|null;budget_type:string|null;currency:string|null}|null;
   ad_daily_metrics:Array<{metric_date:string;spend:number;impressions:number;reach:number;clicks:number;landing_page_views:number;cost_per_landing_page_view:number|null;ctr:number|null;cpc:number|null;cpm:number|null;platform_leads:number;platform_conversions:number;conversion_value:number}>;
 };
 export function useCampaignAdPerformance(campaignId:string|undefined) {
@@ -249,7 +250,7 @@ export function useCampaignAdPerformance(campaignId:string|undefined) {
     refetchInterval:300_000,
     queryFn:async():Promise<AdPerformanceRow[]>=>{
       const client=supabase as any;
-      const {data,error}=await client.from('ads').select('id,name,status,effective_status,landing_page_url,ad_set:ad_sets(name,budget_amount,budget_type,currency),ad_daily_metrics(metric_date,spend,impressions,reach,clicks,landing_page_views,cost_per_landing_page_view,ctr,cpc,cpm,platform_leads,platform_conversions,conversion_value)').eq('campaign_id',campaignId).order('name');
+      const {data,error}=await client.from('ads').select('id,name,status,effective_status,landing_page_url,ad_set:ad_sets(name,budget_amount,budget_type,currency),campaign:campaigns(budget_amount,budget_type,currency),ad_daily_metrics(metric_date,spend,impressions,reach,clicks,landing_page_views,cost_per_landing_page_view,ctr,cpc,cpm,platform_leads,platform_conversions,conversion_value)').eq('campaign_id',campaignId).order('name');
       if(error)throw new Error(error.message);
       return (data??[]) as AdPerformanceRow[];
     },
