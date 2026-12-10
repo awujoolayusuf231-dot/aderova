@@ -126,7 +126,7 @@ function leadConversionSnippet(writeKey: string, endpoint: string, publishableKe
       var alreadyTracked = false;
       try { alreadyTracked = window.sessionStorage.getItem(pixelEventKey) === '1'; } catch (_) {}
       if (!alreadyTracked && typeof window.fbq === 'function') {
-        window.fbq('trackSingle', PIXEL_ID, 'Lead', { eventID: submissionId });
+        window.fbq('trackSingle', PIXEL_ID, 'Lead');
         try { window.sessionStorage.setItem(pixelEventKey, '1'); } catch (_) {}
       }
       form.innerHTML = '<p style="margin:0;color:#067647;font-weight:600">Thank you. Your order request has been recorded.</p>';
