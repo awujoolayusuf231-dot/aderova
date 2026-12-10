@@ -35,7 +35,7 @@ function trackingSnippet(key: string, endpoint: string, publishableKey: string) 
   return `<script>\n(function(){\n  var KEY=${JSON.stringify(key)};\n  var ENDPOINT=${JSON.stringify(endpoint)};\n  var PUBLIC_KEY=${JSON.stringify(publishableKey)};\n  var visitor, session;\n  try { visitor=localStorage.getItem('aderova_visitor') || crypto.randomUUID(); localStorage.setItem('aderova_visitor',visitor); } catch(e) { visitor=crypto.randomUUID(); }\n  try { session=sessionStorage.getItem('aderova_session') || crypto.randomUUID(); sessionStorage.setItem('aderova_session',session); } catch(e) { session=crypto.randomUUID(); }\n  function track(){\n    var q=new URLSearchParams(location.search);\n    var ua=navigator.userAgent;\n    var device=/tablet|ipad/i.test(ua)?'tablet':/mobile|android|iphone/i.test(ua)?'mobile':'desktop';\n    var event={event_id:crypto.randomUUID(),visitor_id:visitor,session_id:session,event_name:'page_view',page_url:location.href,page_path:location.pathname,page_title:document.title,referrer:document.referrer||null,utm_source:q.get('utm_source'),utm_medium:q.get('utm_medium'),utm_campaign:q.get('utm_campaign'),utm_term:q.get('utm_term'),utm_content:q.get('utm_content'),device_type:device,occurred_at:new Date().toISOString()};\n    fetch(ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json','apikey':PUBLIC_KEY},body:JSON.stringify({write_key:KEY,event:event}),keepalive:true}).catch(function(){});\n  }\n  if(document.readyState==='complete'||document.readyState==='interactive') track(); else document.addEventListener('DOMContentLoaded',track,{once:true});\n  var push=history.pushState; history.pushState=function(){push.apply(this,arguments); track();};\n  window.addEventListener('popstate',track);\n})();\n</script>`;
 }
 
-function leadConversionSnippet(writeKey: string, endpoint: string, publishableKey: string, pixelId: string, formUrl: string) {
+function leadConversionSnippet(writeKey: string, endpoint: string, publishableKey: string, pixelId: string, formUrl: string, formLabel: string) {
   const safeFormUrl = formUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
   return `<!-- Replace the existing form iframe with this block. -->
 <iframe
@@ -73,6 +73,7 @@ function leadConversionSnippet(writeKey: string, endpoint: string, publishableKe
   var ENDPOINT = ${JSON.stringify(endpoint)};
   var PUBLIC_KEY = ${JSON.stringify(publishableKey)};
   var PIXEL_ID = ${JSON.stringify(pixelId.trim())};
+  var FORM_LABEL = ${JSON.stringify(formLabel.trim())};
   var form = document.getElementById('aderova-lead-form');
   var status = document.getElementById('aderova-lead-status');
   if (!form || form.dataset.aderovaReady === '1') return;
@@ -102,6 +103,7 @@ function leadConversionSnippet(writeKey: string, endpoint: string, publishableKe
     var payload = {
       write_key: KEY,
       submission_id: submissionId,
+      form_label: FORM_LABEL,
       full_name: String(values.get('full_name') || '').trim(),
       email: email || null,
       phone: phone || null,
@@ -190,6 +192,7 @@ export function AnalyticsPage({ mode }: { mode: 'agency' | 'portal' }) {
   const leadEndpoint = env ? `${env.VITE_SUPABASE_URL}/functions/v1/website-lead` : '';
   const [pixelId, setPixelId] = useState('905633232612198');
   const [formUrl, setFormUrl] = useState('https://form.hqyannis.com/iframe/01a2416d-ec06-75d9-a2ce-9bcd2904ca37');
+  const [formLabel, setFormLabel] = useState('Main order form');
   const rotateSite = useMutation({
     mutationFn: async (siteId: string): Promise<NewSite> => {
       const { data, error } = await supabase.rpc('rotate_website_tracking_key', { p_site_id: siteId });
@@ -202,8 +205,8 @@ export function AnalyticsPage({ mode }: { mode: 'agency' | 'portal' }) {
   });
   const snippet = useMemo(() => newSite && endpoint && env ? trackingSnippet(newSite.write_key, endpoint, env.VITE_SUPABASE_PUBLISHABLE_KEY) : '', [newSite, endpoint]);
   const leadSnippet = useMemo(() => newSite && leadEndpoint && env && pixelId.trim() && formUrl.trim()
-    ? leadConversionSnippet(newSite.write_key, leadEndpoint, env.VITE_SUPABASE_PUBLISHABLE_KEY, pixelId, formUrl)
-    : '', [newSite, leadEndpoint, pixelId, formUrl]);
+    ? leadConversionSnippet(newSite.write_key, leadEndpoint, env.VITE_SUPABASE_PUBLISHABLE_KEY, pixelId, formUrl, formLabel)
+    : '', [newSite, leadEndpoint, pixelId, formUrl, formLabel]);
   const data = summary.data ?? EMPTY;
   const maxViews = Math.max(1, ...data.top_pages.map((x) => x.views ?? 0));
   const maxSources = Math.max(1, ...data.sources.map((x) => x.visits ?? 0));
@@ -233,9 +236,11 @@ export function AnalyticsPage({ mode }: { mode: 'agency' | 'portal' }) {
         <h2 className="font-semibold text-navy">Embedded form and Meta Pixel lead tracking</h2>
         <p className="mt-1 text-sm text-muted">This workaround records a CRM lead only after the visitor confirms the external form was submitted and provides contact details. It does not claim that payment was completed.</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <Input label="Form / iframe name" value={formLabel} onChange={(e) => setFormLabel(e.target.value)} placeholder="e.g. Main order form" maxLength={100} />
+          <Input label="Form iframe URL" value={formUrl} onChange={(e) => setFormUrl(e.target.value)} placeholder="https://form.example.com/iframe/..." />
           <Input label="Meta Pixel ID" value={pixelId} onChange={(e) => setPixelId(e.target.value)} placeholder="905633232612198" />
-          <Input label="Yannis form iframe URL" value={formUrl} onChange={(e) => setFormUrl(e.target.value)} placeholder="https://form.example.com/iframe/..." />
         </div>
+        <p className="mt-2 text-xs text-muted">Use this same client website key for forms on this website. Change the form name and iframe URL, then copy a separate snippet for each form. Leads from every form stay under the selected client workspace.</p>
         {newSite ? <>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
             <div><p className="text-sm font-semibold text-navy">Conversion installation snippet</p><p className="text-xs text-muted">Replace the existing iframe embed with this block. Keep the normal website analytics snippet installed too.</p></div>
