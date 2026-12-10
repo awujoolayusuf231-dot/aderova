@@ -72,7 +72,7 @@ function metaObjective(value: unknown): NormalizedCampaign['objective'] {
   if (v.includes('ENGAGEMENT') || v.includes('POST_ENGAGEMENT')) return 'engagement';
   if (v.includes('LEAD')) return 'leads';
   if (v.includes('SALES') || v.includes('CONVERSION') || v.includes('CATALOG')) return 'sales';
-  if (v.includes('APP_INSTALL')) return 'app_installs';
+  if (v.includes('APP_INSTALL') || v.includes('APP_PROMOTION')) return 'app_installs';
   return 'other';
 }
 
