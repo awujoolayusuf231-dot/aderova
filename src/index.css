@@ -3,13 +3,58 @@
 @tailwind utilities;
 
 @layer base {
-  html { -webkit-text-size-adjust: 100%; }
-  body { @apply bg-cloud font-sans text-ink antialiased; }
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 4.5rem;
+    overscroll-behavior-x: none;
+  }
+  body {
+    @apply bg-cloud font-sans text-ink antialiased;
+    min-width: 320px;
+    overflow-x: hidden;
+    overscroll-behavior-x: none;
+  }
+  #root, main {
+    min-width: 0;
+    max-width: 100%;
+  }
   h1, h2, h3, h4 { @apply font-display tracking-tight; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-cobalt; }
   .material-symbols-outlined { font-size: 22px; line-height: 1; }
+  button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+  button, [role="button"], a { touch-action: manipulation; }
+  input, select, textarea {
+    max-width: 100%;
+    scroll-margin-block: 1rem;
+  }
+  img, video, canvas, svg { max-width: 100%; }
+  /* Keep intentional table/kanban scrollers usable with a finger. */
+  .overflow-x-auto, [data-horizontal-scroll] {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y;
+    scrollbar-width: thin;
+  }
+  /* Prevent wide content from forcing the entire page beyond the viewport. */
+  pre, code { overflow-wrap: anywhere; }
 }
 
+@media (max-width: 767px) {
+  html { font-size: 16px; }
+  body { padding-bottom: env(safe-area-inset-bottom); }
+  input, select, textarea { font-size: 16px; }
+  button, [role="button"] { min-height: 40px; }
+  table { max-width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
 
 @media print {
   @page { size: landscape; margin: 12mm; }
