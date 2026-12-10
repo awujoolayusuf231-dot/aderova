@@ -9,18 +9,20 @@ import { Select } from '@/components/ui/Select';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { useClients } from '@/features/clients/api';
+import { useAuth } from '@/features/auth/useAuth';
 import { errorMessage } from '@/lib/errors';
 import {
   formatDate, formatMoney, formatNumber, PLATFORM_LABELS, rangeFor, ratio, STATUS_LABELS, type RangePreset,
 } from '@/lib/format';
 import type { AdPlatform } from '@/types/database';
-import { useDashboardBreakdowns, useDashboardTotals, useLeadSeries, useLeadStats, useStatusCounts, type DashboardFilters } from './api';
+import { useDashboardBreakdowns, useDashboardTotals, useEnsureExchangeRates, useLeadSeries, useLeadStats, useStatusCounts, type DashboardFilters } from './api';
 import { ClientChart, LeadChart, PlatformChart, SpendChart } from './charts';
 
 interface DashboardViewProps {
   scope: 'agency' | 'client';
   /** Required for the client portal. */
   clientId?: string;
+  baseCurrency?: string;
 }
 
 const PRESETS: { id: RangePreset; label: string }[] = [
@@ -48,7 +50,7 @@ function ChartCard({ title, subtitle, children }: { title: string; subtitle?: st
   );
 }
 
-export function DashboardView({ scope, clientId }: DashboardViewProps) {
+export function DashboardView({ scope, clientId, baseCurrency }: DashboardViewProps) {
   const isAgency = scope === 'agency';
   const [preset, setPreset] = useState<RangePreset>('30d');
   const [customFrom, setCustomFrom] = useState(() => rangeFor('30d').from);
@@ -58,6 +60,8 @@ export function DashboardView({ scope, clientId }: DashboardViewProps) {
   const [currencyChoice, setCurrencyChoice] = useState('');
 
   const clients = useClients();
+  const { agency } = useAuth();
+  const preferredCurrency = baseCurrency ?? agency?.organization.base_currency ?? 'NGN';
   const range = useMemo(() => (preset === 'custom' ? { from: customFrom, to: customTo } : rangeFor(preset)), [preset, customFrom, customTo]);
   const rangeInvalid = range.from > range.to;
 
@@ -69,11 +73,15 @@ export function DashboardView({ scope, clientId }: DashboardViewProps) {
     currency: null,
   };
 
-  const totals = useDashboardTotals(baseFilters);
-  const currencies = (totals.data ?? []).map((t) => t.currency);
-  const currency = currencies.includes(currencyChoice) ? currencyChoice : (currencies[0] ?? null);
-  const row = (totals.data ?? []).find((t) => t.currency === currency) ?? null;
-  const { series, platforms, clients: byClient } = useDashboardBreakdowns(baseFilters, currency, isAgency && !clientFilter);
+  const sourceTotals = useDashboardTotals(baseFilters);
+  const sourceCurrencies = (sourceTotals.data ?? []).map((t) => t.currency);
+  const currencies = [...new Set([...sourceCurrencies, preferredCurrency])];
+  const currency = currencies.includes(currencyChoice) ? currencyChoice : preferredCurrency;
+  const hasSourceData = sourceCurrencies.length > 0;
+  const fxRates = useEnsureExchangeRates(range.from, range.to, hasSourceData && Boolean(currency));
+  const totals = useDashboardTotals({ ...baseFilters, reportCurrency: currency }, hasSourceData && fxRates.isSuccess);
+  const row = totals.data?.[0] ?? null;
+  const { series, platforms, clients: byClient } = useDashboardBreakdowns(baseFilters, currency, isAgency && !clientFilter, fxRates.isSuccess);
   const status = useStatusCounts(baseFilters.clientId);
   const leadStats = useLeadStats({ from: range.from, to: range.to, clientId: baseFilters.clientId });
   const leadSeries = useLeadSeries({ from: range.from, to: range.to, clientId: baseFilters.clientId });
@@ -103,8 +111,8 @@ export function DashboardView({ scope, clientId }: DashboardViewProps) {
             {Object.entries(PLATFORM_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </Select>
           {currencies.length > 1 ? (
-            <Select label="Currency" value={currency ?? ''} onChange={(e) => setCurrencyChoice(e.target.value)} hint="Currencies are never added together.">
-              {currencies.map((c) => <option key={c} value={c}>{c}</option>)}
+            <Select label="Currency" value={currency ?? ''} onChange={(e) => setCurrencyChoice(e.target.value)} hint="Converts source currencies using daily historical rates.">
+              {currencies.map((c) => <option key={c} value={c}>{c}{c === preferredCurrency ? ' · workspace' : ''}</option>)}
             </Select>
           ) : null}
         </div>
@@ -118,15 +126,19 @@ export function DashboardView({ scope, clientId }: DashboardViewProps) {
       </Card>
 
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-        <StatusPill tone="info">Source: manual entry and CSV import</StatusPill>
+        <StatusPill tone="info">Source: advertising sync, manual entry and CSV import</StatusPill>
         {row?.last_updated ? <span>Last updated {formatDate(row.last_updated)}</span> : null}
+        {fxRates.data?.latest_usd_ngn?.rate_date ? <span>Daily FX rates through {formatDate(fxRates.data.latest_usd_ngn.rate_date)}</span> : null}
         {stale ? <StatusPill tone="warning">Data may be outdated</StatusPill> : null}
         <span>Platform-reported figures are not confirmed sales.</span>
       </div>
 
+      {sourceTotals.isError ? <Card><ErrorState message={errorMessage(sourceTotals.error)} onRetry={() => void sourceTotals.refetch()} /></Card> : null}
+      {fxRates.isError ? <Card><ErrorState message="Exchange rates could not be loaded. Source-currency figures are not being relabelled as converted amounts." onRetry={() => void fxRates.refetch()} /></Card> : null}
+      {row && (row as typeof row & { unconverted?: number }).unconverted ? <p role="status" className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">Some amounts could not be converted because a daily exchange rate is unavailable. Those amounts are excluded from converted totals.</p> : null}
       {totals.isError ? (
         <Card><ErrorState message={errorMessage(totals.error)} onRetry={() => void totals.refetch()} /></Card>
-      ) : totals.isPending ? (
+      ) : sourceTotals.isPending || (hasSourceData && (fxRates.isPending || totals.isPending)) ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-28" />)}</div>
       ) : (
         <>
@@ -157,12 +169,12 @@ export function DashboardView({ scope, clientId }: DashboardViewProps) {
             <NotYet label="Contribution after advertising" phase="Phase 2.5" />
           </div>
 
-          {totals.data.length === 0 ? (
+          {!hasSourceData ? (
             <Card>
               <EmptyState
                 icon="monitoring"
                 title="No campaign data in this period"
-                description="Spend and platform figures appear here once campaign metrics are entered or imported. Nothing on this page is sample data."
+                description="Spend and platform figures appear here once campaign metrics are synced, entered or imported. Nothing on this page is sample data."
                 action={isAgency ? <LinkButton to="/agency/campaigns" variant="secondary">Go to campaigns</LinkButton> : undefined}
               />
             </Card>
