@@ -51,7 +51,7 @@ export function ChangeInitialPassword() {
       }
       if (newPassword !== confirmPassword) throw new Error('The new passwords do not match.');
       const { error: functionError } = await supabase.functions.invoke('complete-initial-password-change', {
-        body: { currentPassword, newPassword },
+        body: { currentPassword: currentPassword.trim(), newPassword },
       });
       if (functionError) throw await passwordChangeError(functionError);
       const { error: refreshError } = await supabase.auth.refreshSession();
@@ -97,9 +97,9 @@ export function ChangeInitialPassword() {
       <form className="space-y-4 p-6" onSubmit={(event) => { event.preventDefault(); setError(null); changePassword.mutate(); }}>
         <h1 className="text-xl font-bold text-navy">Create your personal password</h1>
         <p className="text-sm text-muted">
-          Your inviter provided a temporary initial password. Change it before accessing your workspace.
+          Create a personal password before accessing your workspace. If you signed in using the secure one-time link sent to your invited email, you can leave the initial password field blank.
         </p>
-        <Input label="Initial password" type="password" autoComplete="current-password" required value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />
+        <Input label="Initial password (optional if you used an email sign-in link)" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />
         <Input label="New password" type="password" autoComplete="new-password" required minLength={10} maxLength={128} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} hint="Use 10-128 characters." />
         <Input label="Confirm new password" type="password" autoComplete="new-password" required minLength={10} maxLength={128} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} />
         {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
