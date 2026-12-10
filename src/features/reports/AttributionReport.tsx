@@ -3,12 +3,12 @@ import { useQuery } from '@tanstack/react-query';
 import { Card } from '@/components/ui/Card';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { formatMoney, formatNumber, PLATFORM_LABELS } from '@/lib/format';
+import { formatMoney, formatNumber, LEAD_SOURCE_LABELS, PLATFORM_LABELS } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 
 type Campaign = { id: string; name: string; platform: string; currency: string };
 type Metric = { campaign_id: string; spend: number; impressions: number; clicks: number; platform_conversions: number };
-type Lead = { id: string; campaign_id: string | null; status: string; qualified_at: string | null; estimated_value: number | null; created_at: string; utm_source: string | null; utm_medium: string | null; utm_campaign: string | null };
+type Lead = { id: string; campaign_id: string | null; status: string; source: string; source_label: string | null; qualified_at: string | null; estimated_value: number | null; created_at: string; utm_source: string | null; utm_medium: string | null; utm_campaign: string | null };
 type Order = { id: string; campaign_id: string | null; currency: string; total_amount: number; refunded_amount: number; counted: boolean; order_date: string };
 type ReportSlice = { metrics: Metric[]; leads: Lead[]; orders: Order[] };
 type ReportData = { campaigns: Campaign[]; current: ReportSlice; previous: ReportSlice; previousFrom: string; previousTo: string };
@@ -74,10 +74,10 @@ export function AttributionReport({ clientId, clientName, from, to }: { clientId
       const [campaigns, currentMetrics, currentLeads, currentOrders, previousMetrics, previousLeads, previousOrders] = await Promise.all([
         fetchAllPages<Campaign>((start, end) => supabase.from('campaigns').select('id,name,platform,currency').eq('client_org_id', clientId as string).range(start, end)),
         fetchAllPages<Metric>((start, end) => supabase.from('campaign_daily_metrics').select('campaign_id,spend,impressions,clicks,platform_conversions').eq('client_org_id', clientId as string).gte('metric_date', from).lte('metric_date', to).range(start, end)),
-        fetchAllPages<Lead>((start, end) => supabase.from('leads').select('id,campaign_id,status,qualified_at,estimated_value,created_at,utm_source,utm_medium,utm_campaign').eq('client_org_id', clientId as string).gte('created_at', `${from}T00:00:00`).lte('created_at', `${to}T23:59:59.999`).range(start, end)),
+        fetchAllPages<Lead>((start, end) => supabase.from('leads').select('id,campaign_id,status,source,source_label,qualified_at,estimated_value,created_at,utm_source,utm_medium,utm_campaign').eq('client_org_id', clientId as string).gte('created_at', `${from}T00:00:00`).lte('created_at', `${to}T23:59:59.999`).range(start, end)),
         fetchAllPages<Order>((start, end) => supabase.from('order_overview').select('id,campaign_id,currency,total_amount,refunded_amount,counted,order_date').eq('client_org_id', clientId as string).gte('order_date', from).lte('order_date', to).range(start, end)),
         fetchAllPages<Metric>((start, end) => supabase.from('campaign_daily_metrics').select('campaign_id,spend,impressions,clicks,platform_conversions').eq('client_org_id', clientId as string).gte('metric_date', previousFrom).lte('metric_date', previousTo).range(start, end)),
-        fetchAllPages<Lead>((start, end) => supabase.from('leads').select('id,campaign_id,status,qualified_at,estimated_value,created_at,utm_source,utm_medium,utm_campaign').eq('client_org_id', clientId as string).gte('created_at', `${previousFrom}T00:00:00`).lte('created_at', `${previousTo}T23:59:59.999`).range(start, end)),
+        fetchAllPages<Lead>((start, end) => supabase.from('leads').select('id,campaign_id,status,source,source_label,qualified_at,estimated_value,created_at,utm_source,utm_medium,utm_campaign').eq('client_org_id', clientId as string).gte('created_at', `${previousFrom}T00:00:00`).lte('created_at', `${previousTo}T23:59:59.999`).range(start, end)),
         fetchAllPages<Order>((start, end) => supabase.from('order_overview').select('id,campaign_id,currency,total_amount,refunded_amount,counted,order_date').eq('client_org_id', clientId as string).gte('order_date', previousFrom).lte('order_date', previousTo).range(start, end)),
       ]);
       return { campaigns, current: { metrics: currentMetrics, leads: currentLeads, orders: currentOrders }, previous: { metrics: previousMetrics, leads: previousLeads, orders: previousOrders }, previousFrom, previousTo };
@@ -102,6 +102,19 @@ export function AttributionReport({ clientId, clientName, from, to }: { clientId
       const won = leads.filter((lead) => lead.status === 'won').length;
       return { ...campaign, spend, impressions, clicks, platformConversions, leads: leads.length, qualified: leads.filter((lead) => Boolean(lead.qualified_at)).length, won, orders: orders.length, revenue, roas, ctr: safeRatio(clicks, impressions), cpc: safeRatio(spend, clicks), cpl: safeRatio(spend, leads.length), costPerWon: safeRatio(spend, won) };
     }).sort((a, b) => b.spend - a.spend);
+  }, [report.data]);
+
+  const sourceRows = useMemo(() => {
+    const groups = new Map<string, { source: string; leads: number; qualified: number; won: number }>();
+    for (const lead of report.data?.current.leads ?? []) {
+      const source = lead.source_label?.trim() || LEAD_SOURCE_LABELS[lead.source as keyof typeof LEAD_SOURCE_LABELS] || lead.source;
+      const row = groups.get(source) ?? { source, leads: 0, qualified: 0, won: 0 };
+      row.leads += 1;
+      if (lead.qualified_at) row.qualified += 1;
+      if (lead.status === 'won') row.won += 1;
+      groups.set(source, row);
+    }
+    return [...groups.values()].sort((a, b) => b.leads - a.leads);
   }, [report.data]);
 
   const unlinked = useMemo(() => {
@@ -164,6 +177,29 @@ export function AttributionReport({ clientId, clientName, from, to }: { clientId
         <MetricTile label="Ad spend" value={totals.spend.length ? totals.spend.map(([currency, amount]) => formatMoney(amount, currency)).join(' · ') : '—'} detail={`Previous period: ${previousTotals.spend.length ? previousTotals.spend.map(([currency, amount]) => formatMoney(amount, currency)).join(' · ') : '—'}`} />
       </div>
       {totals.revenue.length ? <Card className="px-4 py-3"><p className="text-xs font-medium text-muted">Net attributed revenue</p><p className="mt-1 text-lg font-semibold text-navy">{totals.revenue.map(([currency, amount]) => formatMoney(amount, currency)).join(' · ')}</p><p className="mt-1 text-xs text-muted">Paid, non-cancelled orders less recorded refunds. Currency totals are kept separate.</p></Card> : null}
+
+      <Card className="overflow-hidden">
+        <div className="border-b border-line px-4 py-3">
+          <h3 className="text-sm font-semibold text-navy">Lead performance by form / source</h3>
+          <p className="mt-1 text-xs text-muted">All CRM leads for this client workspace, including leads not assigned to an advertising campaign. Separate iframe forms remain visible as separate sources.</p>
+        </div>
+        {sourceRows.length === 0 ? <p className="p-5 text-sm text-muted">No CRM leads recorded for this period.</p> : (
+          <div className="overflow-x-auto" data-horizontal-scroll>
+            <table className="min-w-[620px] w-full text-left text-sm">
+              <thead className="bg-cloud text-xs text-muted"><tr>{['Form / source','Leads','Qualified','Won','Lead-to-won rate'].map((label) => <th key={label} className="whitespace-nowrap px-4 py-3 font-medium">{label}</th>)}</tr></thead>
+              <tbody className="divide-y divide-line">
+                {sourceRows.map((row) => <tr key={row.source}>
+                  <td className="px-4 py-3 font-medium text-ink">{row.source}</td>
+                  <td className="px-4 py-3">{formatNumber(row.leads)}</td>
+                  <td className="px-4 py-3">{formatNumber(row.qualified)}</td>
+                  <td className="px-4 py-3">{formatNumber(row.won)}</td>
+                  <td className="px-4 py-3">{row.leads ? `${((row.won / row.leads) * 100).toFixed(1)}%` : '—'}</td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
 
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3"><div><h3 className="text-sm font-semibold text-navy">Campaign funnel & efficiency</h3><p className="mt-1 text-xs text-muted">CRM-attributed leads and paid orders are kept separate from platform-reported conversions.</p></div><span className="text-xs text-muted">{formatNumber(rows.length)} campaigns</span></div>
