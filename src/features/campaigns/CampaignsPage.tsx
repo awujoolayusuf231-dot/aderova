@@ -115,7 +115,7 @@ export function CampaignsPage({ base, clientId, agencyMode }: CampaignsPageProps
                       {c.budget_amount !== null ? `${formatMoney(c.budget_amount, c.currency)} ${c.budget_type}` : 'No budget set'}
                     </p>
                   </div>
-                  <StatusPill tone={STATUS_TONE[c.status]}>{STATUS_LABELS[c.status]}</StatusPill>
+                  <StatusPill tone={STATUS_TONE[c.status]}>{c.platform === 'meta' && c.status === 'archived' ? 'Inactive' : STATUS_LABELS[c.status]}</StatusPill>
                   <Icon name="chevron_right" className="text-muted" />
                 </Link>
               </li>
