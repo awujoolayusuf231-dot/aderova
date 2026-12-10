@@ -18,7 +18,7 @@ export function PortalOverview() {
         description={`${organization.name} · ${ROLE_LABELS[membership.role]}`}
       />
       {canSeeCampaigns ? (
-        <DashboardView scope="client" clientId={organization.id} />
+        <DashboardView scope="client" clientId={organization.id} baseCurrency={organization.base_currency} />
       ) : (
         <p className="rounded-xl border border-line bg-white p-5 text-sm text-muted">
           You don't have access to campaign results. Ask your organization's owner or your agency to grant the Campaigns module.
