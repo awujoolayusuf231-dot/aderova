@@ -92,7 +92,14 @@ function metaBudget(value: unknown, currency: string): number | null {
   return Number.isFinite(raw) && raw > 0 ? raw / metaMinorUnitDivisor(currency) : null;
 }
 
-async function syncMeta(accountId: string, token: any, range: {start:string;end:string}): Promise<{currency:string;campaigns:NormalizedCampaign[]}> {
+
+type MetaAdDaily = { external_ad_id:string; external_ad_set_id:string; external_campaign_id:string; ad_name:string; date:string; spend:number; impressions:number; reach:number; clicks:number; landing_page_views:number; cost_per_landing_page_view:number|null; ctr:number|null; cpc:number|null; cpm:number|null; leads:number; conversions:number; conversion_value:number };
+type MetaAdSet = { id:string; campaign_id:string; name:string; status:string; effective_status:string; daily_budget:number|null; lifetime_budget:number|null; budget_type:'daily'|'lifetime'|null; start_time:string|null; end_time:string|null; raw:any };
+type MetaAd = { id:string; adset_id:string; campaign_id:string; name:string; status:string; effective_status:string; creative_name:string|null; landing_page_url:string|null; raw:any };
+async function metaPages(url:string):Promise<any[]> { const rows:any[]=[]; let next:string|null=url; while(next){const page=await providerJson(next);rows.push(...(page.data??[]));next=page.paging?.next??null;} return rows; }
+function deliveryStatus(v:any):string { const x=String(v??'').toUpperCase(); if(x==='ACTIVE')return 'active'; if(x==='PAUSED')return 'paused'; if(x==='ARCHIVED'||x==='DELETED')return 'archived'; return 'inactive'; }
+function metaAction(actions:any[], names:string[]):number { return actionValue(actions,...names); }
+async function syncMeta(accountId: string, token: any, range: {start:string;end:string}): Promise<{currency:string;campaigns:NormalizedCampaign[];adSets:MetaAdSet[];ads:MetaAd[];adMetrics:MetaAdDaily[]}> {
   const account = await providerJson(`https://graph.facebook.com/v23.0/act_${encodeURIComponent(accountId)}?fields=currency&access_token=${encodeURIComponent(token.access_token)}`);
   const currency = String(account.currency ?? '').toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency)) throw new Error(`Meta did not return a valid currency for ad account ${accountId}; spend was not imported to avoid mislabelling.`);
@@ -173,7 +180,26 @@ async function syncMeta(accountId: string, token: any, range: {start:string;end:
       }
     } catch { /* Keep budget unset when Meta does not expose ad-set budget details. */ }
   }
-  return { currency, campaigns: [...map.values()] };
+
+  const rawAdSets = await metaPages(`https://graph.facebook.com/v23.0/act_${encodeURIComponent(accountId)}/adsets?fields=id,campaign_id,name,status,effective_status,daily_budget,lifetime_budget,start_time,end_time&limit=500&access_token=${encodeURIComponent(token.access_token)}`);
+  const adSets:MetaAdSet[] = rawAdSets.map((x:any)=>({id:String(x.id),campaign_id:String(x.campaign_id??''),name:String(x.name??'Ad set'),status:deliveryStatus(x.status),effective_status:deliveryStatus(x.effective_status??x.status),daily_budget:metaBudget(x.daily_budget,currency),lifetime_budget:metaBudget(x.lifetime_budget,currency),budget_type:x.daily_budget?'daily':x.lifetime_budget?'lifetime':null,start_time:x.start_time??null,end_time:x.end_time??null,raw:x}));
+  const rawAds = await metaPages(`https://graph.facebook.com/v23.0/act_${encodeURIComponent(accountId)}/ads?fields=id,campaign_id,adset_id,name,status,effective_status,creative{name,object_story_spec,asset_feed_spec}&limit=500&access_token=${encodeURIComponent(token.access_token)}`);
+  const ads:MetaAd[] = rawAds.map((x:any)=>({id:String(x.id),adset_id:String(x.adset_id??''),campaign_id:String(x.campaign_id??''),name:String(x.name??'Ad'),status:deliveryStatus(x.status),effective_status:deliveryStatus(x.effective_status??x.status),creative_name:x.creative?.name??null,landing_page_url:x.creative?.object_story_spec?.link_data?.link??x.creative?.object_story_spec?.video_data?.call_to_action?.value?.link??null,raw:x}));
+  const adInsightFields='ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,impressions,reach,clicks,spend,actions,action_values,cost_per_action_type,ctr,cpc,cpm,date_start';
+  let adInsightRows=await metaPages(`https://graph.facebook.com/v23.0/act_${encodeURIComponent(accountId)}/insights?${new URLSearchParams({level:'ad',time_increment:'1',time_range:JSON.stringify({since:range.start,until:range.end}),fields:adInsightFields,limit:'500',access_token:token.access_token})}`);
+  if(adInsightRows.length===0){
+    for(const ad of rawAds){
+      const rows=await metaPages(`https://graph.facebook.com/v23.0/${encodeURIComponent(String(ad.id))}/insights?${new URLSearchParams({time_increment:'1',time_range:JSON.stringify({since:range.start,until:range.end}),fields:adInsightFields,limit:'500',access_token:token.access_token})}`);
+      adInsightRows.push(...rows.map((row:any)=>({...row,ad_id:row.ad_id??String(ad.id),ad_name:row.ad_name??ad.name,adset_id:row.adset_id??ad.adset_id,campaign_id:row.campaign_id??ad.campaign_id})));
+    }
+  }
+  const adMetrics:MetaAdDaily[]=adInsightRows.filter((x:any)=>x.ad_id&&x.date_start).map((x:any)=>{
+    const lpv=metaAction(x.actions,['landing_page_view','omni_landing_page_view']);
+    const cplpv=metaAction(x.cost_per_action_type,['landing_page_view','omni_landing_page_view']);
+    return {external_ad_id:String(x.ad_id),external_ad_set_id:String(x.adset_id??''),external_campaign_id:String(x.campaign_id??''),ad_name:String(x.ad_name??'Ad'),date:String(x.date_start),spend:number(x.spend),impressions:number(x.impressions),reach:number(x.reach),clicks:number(x.clicks),landing_page_views:lpv,cost_per_landing_page_view:cplpv>0?cplpv:(lpv>0?number(x.spend)/lpv:null),ctr:x.ctr==null?null:number(x.ctr),cpc:x.cpc==null?null:number(x.cpc),cpm:x.cpm==null?null:number(x.cpm),leads:metaAction(x.actions,['lead','onsite_conversion.lead_grouped','offsite_conversion.fb_pixel_lead']),conversions:metaAction(x.actions,['omni_purchase','purchase','offsite_conversion.fb_pixel_purchase','onsite_conversion.purchase']),conversion_value:metaAction(x.action_values,['omni_purchase','purchase','offsite_conversion.fb_pixel_purchase','onsite_conversion.purchase'])};
+  });
+  return { currency, campaigns: [...map.values()], adSets, ads, adMetrics };
+
 }
 async function syncTikTok(accountId: string, token: any, range: {start:string;end:string}): Promise<NormalizedCampaign[]> {
   const metrics = ['spend','impressions','reach','clicks','conversion','conversion_value'];
@@ -315,8 +341,10 @@ async function syncConnection(connection:any, triggerSource:'manual'|'scheduled'
     for (const account of accounts ?? []) {
       if (!account.external_account_id) continue;
       let campaigns: NormalizedCampaign[];
+      let metaPayload:any = null;
       if (connection.platform === 'meta') {
         const meta = await syncMeta(account.external_account_id, token, range);
+        metaPayload = meta;
         campaigns = meta.campaigns;
         const { error: accountCurrencyError } = await admin.from('ad_accounts').update({ currency: meta.currency }).eq('id', account.id);
         if (accountCurrencyError) throw accountCurrencyError;
@@ -338,6 +366,30 @@ async function syncConnection(connection:any, triggerSource:'manual'|'scheduled'
           if (metricError) throw metricError;
           metricsWritten += metricRows.length;
         }
+      }
+
+      if (metaPayload) {
+        const campaignIds = new Map<string,string>();
+        for (const c of campaigns) {
+          const {data:row}=await admin.from('campaigns').select('id').eq('client_org_id',connection.client_org_id).eq('platform','meta').eq('external_campaign_id',c.id).maybeSingle();
+          if(row?.id) campaignIds.set(c.id,row.id);
+        }
+        const adSetIds = new Map<string,string>();
+        for (const a of metaPayload.adSets as MetaAdSet[]) {
+          const {data:row,error}=await admin.from('ad_sets').upsert({client_org_id:connection.client_org_id,ad_account_id:account.id,campaign_id:campaignIds.get(a.campaign_id)??null,platform:'meta',external_ad_set_id:a.id,external_campaign_id:a.campaign_id,name:a.name,status:a.status,effective_status:a.effective_status,budget_amount:a.daily_budget??a.lifetime_budget,budget_type:a.budget_type,currency:metaPayload.currency,start_time:a.start_time,end_time:a.end_time,last_synced_at:new Date().toISOString(),raw_data:a.raw},{onConflict:'client_org_id,platform,external_ad_set_id'}).select('id').single();
+          if(error) throw error; if(row?.id) adSetIds.set(a.id,row.id);
+        }
+        const adIds = new Map<string,string>();
+        for (const a of metaPayload.ads as MetaAd[]) {
+          const {data:row,error}=await admin.from('ads').upsert({client_org_id:connection.client_org_id,ad_account_id:account.id,campaign_id:campaignIds.get(a.campaign_id)??null,ad_set_id:adSetIds.get(a.adset_id)??null,platform:'meta',external_ad_id:a.id,external_ad_set_id:a.adset_id,external_campaign_id:a.campaign_id,name:a.name,status:a.status,effective_status:a.effective_status,creative_name:a.creative_name,landing_page_url:a.landing_page_url,last_synced_at:new Date().toISOString(),raw_data:a.raw},{onConflict:'client_org_id,platform,external_ad_id'}).select('id').single();
+          if(error) throw error; if(row?.id) adIds.set(a.id,row.id);
+        }
+        const adRows = (metaPayload.adMetrics as MetaAdDaily[]).filter(m=>/^\\d{4}-\\d{2}-\\d{2}$/.test(m.date)).flatMap(m=>{
+          const adId=adIds.get(m.external_ad_id); if(!adId)return [];
+          return [{client_org_id:connection.client_org_id,ad_id:adId,metric_date:m.date,spend:m.spend,impressions:m.impressions,reach:m.reach,clicks:m.clicks,landing_page_views:m.landing_page_views,cost_per_landing_page_view:m.cost_per_landing_page_view,ctr:m.ctr,cpc:m.cpc,cpm:m.cpm,platform_leads:m.leads,platform_conversions:m.conversions,conversion_value:m.conversion_value,source:'api'}];
+        });
+        if(adRows.length){const {error}=await admin.from('ad_daily_metrics').upsert(adRows,{onConflict:'ad_id,metric_date'});if(error)throw error;metricsWritten+=adRows.length;}
+        for(const a of metaPayload.adSets as MetaAdSet[]){const cid=campaignIds.get(a.campaign_id);if(cid){const related=(metaPayload.adSets as MetaAdSet[]).filter(x=>x.campaign_id===a.campaign_id);const allPaused=related.every(x=>x.effective_status!=='active');const {error}=await admin.from('campaigns').update({status:allPaused?'paused':'active'}).eq('id',cid);if(error)throw error;}}
       }
     }
     await admin.from('ad_platform_connections').update({ status:'connected', last_sync_at:new Date().toISOString(), last_error:null }).eq('id',connection.id);
@@ -361,7 +413,7 @@ Deno.serve(async (req:Request) => {
       if (!cronSecret) return json({error:'Scheduled authorization is required.'},401);
       const { data:valid, error:validationError } = await admin.rpc('is_ads_sync_cron_secret',{p_secret:cronSecret});
       if (validationError || valid !== true) return json({error:'Scheduled authorization failed.'},401);
-      const retryBefore = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString();
+      const retryBefore = new Date(Date.now() - 4 * 60 * 1000).toISOString();
       const { data:due, error:connectionError } = await admin.from('ad_platform_connections')
         .select('id,client_org_id,platform,token_ciphertext,refresh_ciphertext,token_expires_at,status,last_sync_at,last_attempt_at')
         .in('status',['connected','error']).or(`last_attempt_at.is.null,last_attempt_at.lt.${retryBefore}`)
