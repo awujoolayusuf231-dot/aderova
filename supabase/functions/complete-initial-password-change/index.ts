@@ -31,7 +31,7 @@ Deno.serve(async (req: Request) => {
   const input = body as Record<string, unknown>;
   const currentPassword = typeof input.currentPassword === 'string' ? input.currentPassword : '';
   const newPassword = typeof input.newPassword === 'string' ? input.newPassword : '';
-  if ((currentPassword.length > 0 && currentPassword.length < 1) || newPassword.length < 10 || newPassword.length > 128) {
+  if (currentPassword.length > 128 || newPassword.length < 10 || newPassword.length > 128) {
     return json({ error: 'invalid_password', message: 'Use a new password between 10 and 128 characters.' }, 400);
   }
   if (currentPassword && currentPassword === newPassword) {
