@@ -223,8 +223,8 @@ export function useAdSyncRuns(clientId?: string) {
   });
 }
 
-export async function startAdPlatformConnection(clientId: string, platform: 'meta' | 'tiktok' | 'google'): Promise<string> {
-  const { data, error } = await supabase.functions.invoke('ads-oauth', { body: { action: 'connect', client_org_id: clientId, platform } });
+export async function startAdPlatformConnection(clientId: string, platform: 'meta' | 'tiktok' | 'google', expectedAccountId?: string): Promise<string> {
+  const { data, error } = await supabase.functions.invoke('ads-oauth', { body: { action: 'connect', client_org_id: clientId, platform, expected_account_id: platform === 'meta' ? expectedAccountId?.trim() || null : null } });
   if (error) throw new Error(error.message);
   if (!data?.authorization_url) throw new Error(data?.error ?? 'Could not start the advertising account connection.');
   return data.authorization_url as string;
