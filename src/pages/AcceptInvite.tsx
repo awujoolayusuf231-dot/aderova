@@ -5,6 +5,7 @@ import { StatusScreen } from '@/components/layout/StatusScreen';
 import { Button, LinkButton } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { Input } from '@/components/ui/Input';
 import { FullPageSpinner } from '@/components/ui/Spinner';
 import { useAuth } from '@/features/auth/useAuth';
 import { errorMessage } from '@/lib/errors';
@@ -30,6 +31,8 @@ export function AcceptInvite() {
   const navigate = useNavigate();
   const auth = useAuth();
   const [linkSent, setLinkSent] = useState(false);
+  const [useEmailLink, setUseEmailLink] = useState(false);
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const preview = useQuery({
@@ -62,6 +65,15 @@ export function AcceptInvite() {
     },
     onSuccess: () => setLinkSent(true),
     onError: () => setError('We could not send the sign-in link. Please try again in a moment.'),
+  });
+
+  const signIn = useMutation({
+    mutationFn: async ({ email, password: submittedPassword }: { email: string; password: string }) => {
+      const { error: signInError } = await supabase.auth.signInWithPassword({ email, password: submittedPassword });
+      if (signInError) throw new Error('The email or password is incorrect.');
+    },
+    onSuccess: () => setPassword(''),
+    onError: (e) => setError(errorMessage(e)),
   });
 
   const invalid = (
@@ -119,13 +131,32 @@ export function AcceptInvite() {
             <p role="status" className="rounded-lg bg-success-subtle p-3 text-sm text-ink">
               <span className="font-semibold text-success">Check your email.</span> We sent a one-time link to {inv.email}. Opening it brings you back here to accept.
             </p>
-          ) : (
-            <>
-              <p className="mb-3 text-sm text-muted">We'll email a one-time sign-in link to the invited address. No password needed.</p>
+          ) : useEmailLink ? (
+            <div className="space-y-3">
+              <p className="text-sm text-muted">Use a one-time sign-in link if you already have an account but don't know its password.</p>
               <Button size="lg" className="w-full" loading={sendLink.isPending} onClick={() => { setError(null); sendLink.mutate(inv.email); }}>
                 Email me a sign-in link
               </Button>
-            </>
+              <Button variant="ghost" className="w-full" onClick={() => { setUseEmailLink(false); setError(null); }}>
+                Use my password instead
+              </Button>
+            </div>
+          ) : (
+            <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); setError(null); signIn.mutate({ email: inv.email, password }); }}>
+              <p className="text-sm text-muted">Sign in with the email and initial password provided by your inviter.</p>
+              <Input
+                label="Password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+              <Button type="submit" size="lg" className="w-full" loading={signIn.isPending}>Sign in and continue</Button>
+              <Button variant="ghost" className="w-full" onClick={() => { setUseEmailLink(true); setError(null); }}>
+                Use a one-time email link instead
+              </Button>
+            </form>
           )}
           {error ? <p role="alert" className="mt-3 text-sm text-danger">{error}</p> : null}
         </div>

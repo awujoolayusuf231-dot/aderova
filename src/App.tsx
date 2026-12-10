@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { AgencyShell } from '@/app/AgencyShell';
 import { PortalShell } from '@/app/PortalShell';
 import { RequireArea, RootRedirect } from '@/app/guards';
@@ -23,10 +23,13 @@ import { AgencySettingsPage } from '@/features/work/AgencySettingsPage';
 import { AnalyticsPage } from '@/features/analytics/AnalyticsPage';
 import { PortalOverview } from '@/features/overview/PortalOverview';
 import { AcceptInvite } from '@/pages/AcceptInvite';
+import { ChangeInitialPassword } from '@/pages/ChangeInitialPassword';
 import { ModulePlaceholder } from '@/pages/ModulePlaceholder';
 import { NoAccess } from '@/pages/NoAccess';
 import { NotFound } from '@/pages/NotFound';
+import { ResetPassword } from '@/pages/ResetPassword';
 import { SignIn } from '@/pages/SignIn';
+import { useAuth } from '@/features/auth/useAuth';
 
 interface ModuleConfig {
   path: string;
@@ -53,12 +56,25 @@ const portalModules: ModuleConfig[] = [
 ];
 
 export function App() {
+  const auth = useAuth();
+  const location = useLocation();
+
+  if (
+    auth.user?.app_metadata?.must_change_password === true &&
+    location.pathname !== '/change-initial-password' &&
+    location.pathname !== '/reset-password'
+  ) {
+    return <Navigate to="/change-initial-password" replace state={{ from: location }} />;
+  }
+
   return (
     <Routes>
       <Route path="/" element={<RootRedirect />} />
       <Route path="/sign-in" element={<SignIn />} />
       <Route path="/no-access" element={<NoAccess />} />
       <Route path="/accept-invite" element={<AcceptInvite />} />
+      <Route path="/change-initial-password" element={<ChangeInitialPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
 
       <Route element={<RequireArea area="agency" />}>
         <Route path="/agency" element={<AgencyShell />}>

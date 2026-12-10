@@ -16,7 +16,7 @@ import { ROLE_LABELS } from '@/lib/roles';
 import { initials } from '@/lib/utils';
 import type { AppRole } from '@/types/database';
 import {
-  inviteMember, removeMembership, revokeInvitation, updateMembership, useMembers, usePendingInvitations,
+  inviteMember, removeMembership, revokeInvitation, sendPasswordResetEmail, updateAccountStatus, updateMembership, useInvitations, useMembers,
   type InvitationItem, type InviteResult, type Member,
 } from './api';
 import {
@@ -29,13 +29,15 @@ interface MembersPanelProps {
   actorRole: AppRole;
   actorUserId: string;
   title?: string;
+  canInviteClientMembers?: boolean;
 }
 
 /** Roles the signed-in person may grant here. The database enforces the same rules. */
-export function roleOptionsFor(kind: 'agency' | 'client', actorRole: AppRole): AppRole[] {
+export function roleOptionsFor(kind: 'agency' | 'client', actorRole: AppRole, canInviteClientMembers = false): AppRole[] {
   if (kind === 'agency') return actorRole === 'agency_owner' ? ['agency_admin', 'agency_staff'] : [];
   if (actorRole === 'agency_owner' || actorRole === 'agency_admin') return ['client_owner', 'client_member'];
   if (actorRole === 'client_owner') return ['client_member'];
+  if (actorRole === 'agency_staff' && canInviteClientMembers) return ['client_member'];
   return [];
 }
 
@@ -82,6 +84,15 @@ function CopyLink({ link }: { link: string }) {
 function InviteResultView({ result, onDone }: { result: InviteResult; onDone: () => void }) {
   return (
     <div className="space-y-4">
+      {result.accountCreated === true ? (
+        <p role="status" className="rounded-lg bg-success-subtle p-3 text-sm text-ink">
+          The account was created. Share the initial password with the invitee separately; it is never included in the invitation email. They must change it after signing in.
+        </p>
+      ) : result.accountCreated === false ? (
+        <p role="status" className="rounded-lg bg-warning-subtle p-3 text-sm text-ink">
+          This email already has an account. No duplicate was created and its existing password was not changed. The invitee should use their current password or request a sign-in link.
+        </p>
+      ) : null}
       {result.emailed ? (
         <p role="status" className="rounded-lg bg-success-subtle p-3 text-sm text-ink">
           <span className="font-semibold text-success">Invitation emailed</span> to {result.email}. It expires in 7 days.
@@ -100,15 +111,32 @@ function InviteResultView({ result, onDone }: { result: InviteResult; onDone: ()
 
 function InviteModal({ open, onClose, orgId, roles }: { open: boolean; onClose: () => void; orgId: string; roles: AppRole[] }) {
   const queryClient = useQueryClient();
+  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [initialPassword, setInitialPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [role, setRole] = useState<AppRole>(roles[0]);
   const [perms, setPerms] = useState<PermissionSet>(DEFAULT_MEMBER_PERMISSIONS);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<InviteResult | null>(null);
 
   const invite = useMutation({
-    mutationFn: () => inviteMember({ orgId, email, role, permissions: needsPermissions(role) ? fromPermissionSet(perms) : {} }),
+    mutationFn: () => {
+      if (fullName.trim().length < 1 || fullName.trim().length > 160) throw new Error('Enter a name between 1 and 160 characters.');
+      if (initialPassword.length < 10 || initialPassword.length > 128) throw new Error('Use an initial password between 10 and 128 characters.');
+      if (initialPassword !== confirmPassword) throw new Error('The passwords do not match.');
+      return inviteMember({
+        orgId,
+        email,
+        fullName: fullName.trim(),
+        initialPassword,
+        role,
+        permissions: needsPermissions(role) ? fromPermissionSet(perms) : {},
+      });
+    },
     onSuccess: (r) => {
+      setInitialPassword('');
+      setConfirmPassword('');
       setResult(r);
       void queryClient.invalidateQueries({ queryKey: ['invitations', orgId] });
     },
@@ -116,7 +144,8 @@ function InviteModal({ open, onClose, orgId, roles }: { open: boolean; onClose: 
   });
 
   const close = () => {
-    setEmail(''); setError(null); setResult(null); setRole(roles[0]); setPerms(DEFAULT_MEMBER_PERMISSIONS);
+    setFullName(''); setEmail(''); setInitialPassword(''); setConfirmPassword('');
+    setError(null); setResult(null); setRole(roles[0]); setPerms(DEFAULT_MEMBER_PERMISSIONS);
     onClose();
   };
 
@@ -129,7 +158,10 @@ function InviteModal({ open, onClose, orgId, roles }: { open: boolean; onClose: 
           className="space-y-4"
           onSubmit={(e) => { e.preventDefault(); setError(null); invite.mutate(); }}
         >
+          <Input label="Full name" autoComplete="name" required maxLength={160} value={fullName} onChange={(e) => setFullName(e.target.value)} />
           <Input label="Email address" type="email" autoComplete="off" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input label="Initial password" type="password" autoComplete="new-password" required minLength={10} maxLength={128} value={initialPassword} onChange={(e) => setInitialPassword(e.target.value)} hint="At least 10 characters. Share it separately; it is not emailed." />
+          <Input label="Confirm initial password" type="password" autoComplete="new-password" required minLength={10} maxLength={128} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
           {roles.length > 1 ? (
             <Select label="Role" value={role} onChange={(e) => setRole(e.target.value as AppRole)}>
               {roles.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
@@ -149,12 +181,19 @@ function InviteModal({ open, onClose, orgId, roles }: { open: boolean; onClose: 
   );
 }
 
-function EditMemberModal({ member, roles, orgId, onClose }: { member: Member | null; roles: AppRole[]; orgId: string; onClose: () => void }) {
+function EditMemberModal({ member, roles, orgId, onClose, canDeactivateAccount }: {
+  member: Member | null;
+  roles: AppRole[];
+  orgId: string;
+  onClose: () => void;
+  canDeactivateAccount: boolean;
+}) {
   const queryClient = useQueryClient();
   const [role, setRole] = useState<AppRole>(member?.membership.role ?? roles[0]);
   const [status, setStatus] = useState<'active' | 'suspended'>(member?.membership.status ?? 'active');
   const [perms, setPerms] = useState<PermissionSet>(member ? toPermissionSet(member.membership.module_permissions) : DEFAULT_MEMBER_PERMISSIONS);
   const [error, setError] = useState<string | null>(null);
+  const [accountMessage, setAccountMessage] = useState<string | null>(null);
 
   const save = useMutation({
     mutationFn: () =>
@@ -168,6 +207,21 @@ function EditMemberModal({ member, roles, orgId, onClose }: { member: Member | n
       onClose();
     },
     onError: (e) => setError(errorMessage(e)),
+  });
+
+  const resetPassword = useMutation({
+    mutationFn: () => sendPasswordResetEmail(member?.profile?.email ?? ''),
+    onSuccess: () => setAccountMessage(`Password reset link sent to ${member?.profile?.email}.`),
+    onError: (e) => setAccountMessage(errorMessage(e)),
+  });
+
+  const changeAccountStatus = useMutation({
+    mutationFn: () => updateAccountStatus(member!.membership.user_id, !member!.profile!.is_active),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['members', orgId] });
+      setAccountMessage(member?.profile?.is_active ? 'Account deactivated.' : 'Account reactivated.');
+    },
+    onError: (e) => setAccountMessage(errorMessage(e)),
   });
 
   if (!member) return null;
@@ -189,6 +243,24 @@ function EditMemberModal({ member, roles, orgId, onClose }: { member: Member | n
           <Button type="submit" loading={save.isPending}>Save changes</Button>
         </div>
       </form>
+      <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
+        {member.profile?.email ? (
+          <Button type="button" variant="secondary" loading={resetPassword.isPending} onClick={() => { setAccountMessage(null); resetPassword.mutate(); }}>
+            Send password reset link
+          </Button>
+        ) : null}
+        {canDeactivateAccount && member.profile ? (
+          <Button
+            type="button"
+            variant={member.profile.is_active ? 'danger' : 'secondary'}
+            loading={changeAccountStatus.isPending}
+            onClick={() => { setAccountMessage(null); changeAccountStatus.mutate(); }}
+          >
+            {member.profile.is_active ? 'Deactivate account' : 'Reactivate account'}
+          </Button>
+        ) : null}
+      </div>
+      {accountMessage ? <p role="status" className="mt-3 text-sm text-muted">{accountMessage}</p> : null}
     </Modal>
   );
 }
@@ -214,12 +286,15 @@ function RemoveMemberModal({ member, orgId, onClose }: { member: Member | null; 
   );
 }
 
-export function MembersPanel({ orgId, kind, actorRole, actorUserId, title }: MembersPanelProps) {
+export function MembersPanel({ orgId, kind, actorRole, actorUserId, title, canInviteClientMembers = false }: MembersPanelProps) {
   const queryClient = useQueryClient();
   const members = useMembers(orgId);
-  const invitations = usePendingInvitations(orgId);
-  const roles = roleOptionsFor(kind, actorRole);
-  const canManage = roles.length > 0;
+  const invitations = useInvitations(orgId);
+  const roles = roleOptionsFor(kind, actorRole, canInviteClientMembers);
+  const canInvite = roles.length > 0;
+  const canManageMembers = kind === 'agency'
+    ? actorRole === 'agency_owner'
+    : actorRole === 'agency_owner' || actorRole === 'agency_admin' || actorRole === 'client_owner';
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [editing, setEditing] = useState<Member | null>(null);
@@ -245,7 +320,7 @@ export function MembersPanel({ orgId, kind, actorRole, actorUserId, title }: Mem
   });
 
   const canEdit = (m: Member) =>
-    canManage && m.membership.user_id !== actorUserId && m.membership.role !== 'agency_owner' &&
+    canManageMembers && m.membership.user_id !== actorUserId && m.membership.role !== 'agency_owner' &&
     (kind === 'agency' || actorRole !== 'client_owner' || m.membership.role === 'client_member');
 
   return (
@@ -253,7 +328,7 @@ export function MembersPanel({ orgId, kind, actorRole, actorUserId, title }: Mem
       <Card>
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 md:px-5">
           <h2 className="text-base font-semibold text-navy">{title ?? 'People'}</h2>
-          {canManage ? <Button icon="person_add" onClick={() => setInviteOpen(true)}>Invite</Button> : null}
+          {canInvite ? <Button icon="person_add" onClick={() => setInviteOpen(true)}>Invite</Button> : null}
         </div>
 
         {members.isPending ? (
@@ -261,7 +336,7 @@ export function MembersPanel({ orgId, kind, actorRole, actorUserId, title }: Mem
         ) : members.isError ? (
           <ErrorState message={errorMessage(members.error)} onRetry={() => void members.refetch()} />
         ) : members.data.length === 0 ? (
-          <EmptyState icon="group" title="No one here yet" description={canManage ? 'Invite the first person to give them access.' : undefined} />
+          <EmptyState icon="group" title="No one here yet" description={canInvite ? 'Invite the first person to give them access.' : undefined} />
         ) : (
           <ul className="divide-y divide-line">
             {members.data.map((m) => {
@@ -276,6 +351,7 @@ export function MembersPanel({ orgId, kind, actorRole, actorUserId, title }: Mem
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusPill tone="info">{ROLE_LABELS[m.membership.role]}</StatusPill>
                     {m.membership.status === 'suspended' ? <StatusPill tone="warning">Suspended</StatusPill> : null}
+                    {m.profile && !m.profile.is_active ? <StatusPill tone="danger">Account deactivated</StatusPill> : null}
                   </div>
                   {canEdit(m) ? (
                     <div className="flex gap-1">
@@ -290,30 +366,59 @@ export function MembersPanel({ orgId, kind, actorRole, actorUserId, title }: Mem
         )}
       </Card>
 
-      {canManage && invitations.data && invitations.data.length > 0 ? (
+      {canInvite ? (
         <Card>
-          <div className="border-b border-line px-4 py-3 md:px-5"><h2 className="text-base font-semibold text-navy">Pending invitations</h2></div>
-          <ul className="divide-y divide-line">
-            {invitations.data.map((inv) => (
-              <li key={inv.id} className="flex flex-wrap items-center gap-3 px-4 py-3 md:px-5">
-                <div className="min-w-0 flex-1 basis-40">
-                  <p className="truncate text-sm font-semibold text-ink">{inv.email}</p>
-                  <p className="text-xs text-muted">{ROLE_LABELS[inv.role]} · expires {new Date(inv.expires_at).toLocaleDateString()}</p>
-                </div>
-                <div className="flex gap-2">
-                  <Button variant="secondary" loading={resend.isPending && resend.variables?.id === inv.id} onClick={() => { setActionError(null); resend.mutate(inv); }}>New link</Button>
-                  <Button variant="ghost" loading={revoke.isPending && revoke.variables === inv.id} onClick={() => { setActionError(null); revoke.mutate(inv.id); }}>Revoke</Button>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <div className="border-b border-line px-4 py-3 md:px-5"><h2 className="text-base font-semibold text-navy">Invitations</h2></div>
+          {invitations.isPending ? (
+            <div className="space-y-3 p-4"><Skeleton className="h-12" /><Skeleton className="h-12" /></div>
+          ) : invitations.isError ? (
+            <ErrorState message={errorMessage(invitations.error)} onRetry={() => void invitations.refetch()} />
+          ) : invitations.data.length === 0 ? (
+            <p className="px-4 py-5 text-sm text-muted md:px-5">No invitations yet.</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {invitations.data.map((inv) => {
+                const expired = inv.status === 'pending' && new Date(inv.expires_at).getTime() <= Date.now();
+                const label = expired ? 'Expired' : inv.status.charAt(0).toUpperCase() + inv.status.slice(1);
+                const dateLabel = inv.status === 'pending'
+                  ? `expires ${new Date(inv.expires_at).toLocaleDateString()}`
+                  : `created ${new Date(inv.created_at).toLocaleDateString()}`;
+                return (
+                  <li key={inv.id} className="flex flex-wrap items-center gap-3 px-4 py-3 md:px-5">
+                    <div className="min-w-0 flex-1 basis-40">
+                      <p className="truncate text-sm font-semibold text-ink">{inv.email}</p>
+                      <p className="text-xs text-muted">{ROLE_LABELS[inv.role]} · {dateLabel}</p>
+                    </div>
+                    <StatusPill tone={inv.status === 'accepted' ? 'success' : inv.status === 'pending' || inv.status === 'expired' ? 'warning' : 'neutral'}>
+                      {label}
+                    </StatusPill>
+                    <div className="flex gap-2">
+                      {inv.status === 'pending' ? (
+                        <>
+                          <Button variant="secondary" loading={resend.isPending && resend.variables?.id === inv.id} onClick={() => { setActionError(null); resend.mutate(inv); }}>New link</Button>
+                          <Button variant="ghost" loading={revoke.isPending && revoke.variables === inv.id} onClick={() => { setActionError(null); revoke.mutate(inv.id); }}>Revoke</Button>
+                        </>
+                      ) : null}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </Card>
       ) : null}
 
       {actionError ? <p role="alert" className="text-sm text-danger">{actionError}</p> : null}
 
-      {canManage ? <InviteModal open={inviteOpen} onClose={() => setInviteOpen(false)} orgId={orgId} roles={roles} /> : null}
-      <EditMemberModal key={editing?.membership.id ?? 'none'} member={editing} roles={roles} orgId={orgId} onClose={() => setEditing(null)} />
+      {canInvite ? <InviteModal open={inviteOpen} onClose={() => setInviteOpen(false)} orgId={orgId} roles={roles} /> : null}
+      <EditMemberModal
+        key={editing?.membership.id ?? 'none'}
+        member={editing}
+        roles={roles}
+        orgId={orgId}
+        onClose={() => setEditing(null)}
+        canDeactivateAccount={actorRole === 'agency_owner'}
+      />
       <RemoveMemberModal member={removing} orgId={orgId} onClose={() => setRemoving(null)} />
       <Modal open={resent !== null} onClose={() => setResent(null)} title="New invitation created">
         {resent ? <InviteResultView result={resent} onDone={() => setResent(null)} /> : null}

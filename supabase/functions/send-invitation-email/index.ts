@@ -79,7 +79,7 @@ Deno.serve(async (req: Request) => {
 <h1 style="margin:0 0 12px;font-size:20px;color:#101B35">You're invited to ${esc(orgName)}</h1>
 <p style="margin:0 0 16px;line-height:1.5">${esc(inviterName)} invited you to join <strong>${esc(orgName)}</strong> on Aderova Pulse as <strong>${esc(roleLabel)}</strong>.</p>
 <p style="margin:0 0 24px"><a href="${esc(link)}" style="display:inline-block;background:#3158D5;color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:8px">Accept invitation</a></p>
-<p style="margin:0;font-size:13px;color:#667085;line-height:1.5">This link is personal to you and expires in 7 days. Sign in with this email address (${esc(invitation.email)}) to accept. If you weren't expecting this, you can ignore the message.</p>
+<p style="margin:0;font-size:13px;color:#667085;line-height:1.5">This link is personal to you and expires in 7 days. Sign in with this email address (${esc(invitation.email)}) to accept. Your inviter will share your initial password separately; it is never sent by email. You will be asked to change it after your first sign-in. If you already have an Aderova Pulse account, use your existing password or request a sign-in link. If you weren't expecting this, you can ignore the message.</p>
 </td></tr></table>
 <p style="font-size:12px;color:#667085">Aderova Digital &middot; We Build. We Market. We Measure.</p>
 </td></tr></table></body></html>`;

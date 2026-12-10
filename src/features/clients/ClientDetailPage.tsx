@@ -103,7 +103,16 @@ export function ClientDetailPage() {
             </Card>
           )
         ) : null}
-        {tab === 'team' ? <MembersPanel orgId={c.id} kind="client" actorRole={role} actorUserId={user.id} title={`${c.name} team`} /> : null}
+        {tab === 'team' ? (
+          <MembersPanel
+            orgId={c.id}
+            kind="client"
+            actorRole={role}
+            actorUserId={user.id}
+            title={`${c.name} team`}
+            canInviteClientMembers={role === 'agency_staff' && agency.membership.module_permissions.settings === true}
+          />
+        ) : null}
         {tab === 'agency' ? <AssignmentsPanel clientId={c.id} agencyOrgId={agency.organization.id} canManage={canEdit} /> : null}
       </div>
     </>
