@@ -31,10 +31,10 @@ Deno.serve(async (req: Request) => {
   const input = body as Record<string, unknown>;
   const currentPassword = typeof input.currentPassword === 'string' ? input.currentPassword : '';
   const newPassword = typeof input.newPassword === 'string' ? input.newPassword : '';
-  if (currentPassword.length < 1 || newPassword.length < 10 || newPassword.length > 128) {
+  if ((currentPassword.length > 0 && currentPassword.length < 1) || newPassword.length < 10 || newPassword.length > 128) {
     return json({ error: 'invalid_password', message: 'Use a new password between 10 and 128 characters.' }, 400);
   }
-  if (currentPassword === newPassword) {
+  if (currentPassword && currentPassword === newPassword) {
     return json({ error: 'password_unchanged', message: 'Choose a password different from your initial password.' }, 400);
   }
 
@@ -54,12 +54,19 @@ Deno.serve(async (req: Request) => {
   if (authError || !user) return json({ error: 'unauthorized' }, 401);
   if (user.app_metadata?.must_change_password !== true) return json({ error: 'password_change_not_required' }, 409);
 
-  const { data: verified, error: passwordError } = await userClient.auth.signInWithPassword({
-    email: user.email ?? '',
-    password: currentPassword,
-  });
-  if (passwordError || verified.user?.id !== user.id) {
-    return json({ error: 'current_password_invalid', message: 'Your initial password is incorrect.' }, 403);
+  // A valid authenticated session from the invitation email's one-time sign-in link
+  // is sufficient proof of mailbox ownership. This lets invitees set their own password
+  // even when they never received or no longer know an initial password.
+  if (currentPassword) {
+    const { data: verified, error: passwordError } = await userClient.auth.signInWithPassword({
+      email: user.email ?? '',
+      password: currentPassword,
+    });
+    if (passwordError || verified.user?.id !== user.id) {
+      return json({ error: 'current_password_invalid', message: 'Your initial password is incorrect.' }, 403);
+    }
+  } else if (!user.email_confirmed_at) {
+    return json({ error: 'email_not_verified', message: 'Open the secure sign-in link sent to your invited email, then try again.' }, 403);
   }
 
   const admin = createClient(url, adminKey, { auth: { autoRefreshToken: false, persistSession: false } });
