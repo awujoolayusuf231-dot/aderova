@@ -108,40 +108,64 @@ async function syncMeta(accountId: string, token: any, range: {start:string;end:
     map.set(id, campaign);
   }
 
-  for (const id of map.keys()) {
-    const campaign = map.get(id)!;
-    try {
-      const detail = await providerJson(`https://graph.facebook.com/v23.0/${id}?fields=name,effective_status,objective,daily_budget,lifetime_budget&access_token=${encodeURIComponent(token.access_token)}`);
-      campaign.name = detail.name ?? campaign.name;
-      campaign.status = mapStatus(detail.effective_status);
-      campaign.objective = metaObjective(detail.objective);
-      const daily = metaBudget(detail.daily_budget, currency);
-      const lifetime = metaBudget(detail.lifetime_budget, currency);
-      if (daily !== null) {
-        campaign.budget_amount = daily;
-        campaign.budget_type = 'daily';
-      } else if (lifetime !== null) {
-        campaign.budget_amount = lifetime;
-        campaign.budget_type = 'lifetime';
-      } else {
-        // Many Meta campaigns use ad-set budgets (ABO), not campaign-level budgets.
-        try {
-          const adsets = await providerJson(`https://graph.facebook.com/v23.0/${id}/adsets?fields=daily_budget,lifetime_budget&limit=500&access_token=${encodeURIComponent(token.access_token)}`);
-          const rows = adsets.data ?? [];
-          const dailyValues = rows.map((x:any) => metaBudget(x.daily_budget, currency)).filter((x:number|null): x is number => x !== null);
-          const lifetimeValues = rows.map((x:any) => metaBudget(x.lifetime_budget, currency)).filter((x:number|null): x is number => x !== null);
-          if (dailyValues.length && !lifetimeValues.length) {
-            campaign.budget_amount = dailyValues.reduce((sum:number, x:number) => sum + x, 0);
-            campaign.budget_type = 'daily';
-          } else if (lifetimeValues.length && !dailyValues.length) {
-            campaign.budget_amount = lifetimeValues.reduce((sum:number, x:number) => sum + x, 0);
-            campaign.budget_type = 'lifetime';
-          }
-        } catch { /* Keep budget unset when Meta does not expose ad-set budget details. */ }
-      }
-    } catch {
-      // Do not discard valid daily insights if campaign metadata is temporarily unavailable.
+  // Load all campaigns as well as those with insights so zero-spend campaigns can
+  // still display their actual budget and status.
+  let campaignUrl: string | null = `https://graph.facebook.com/v23.0/act_${encodeURIComponent(accountId)}/campaigns?fields=id,name,effective_status,objective,daily_budget,lifetime_budget&limit=500&access_token=${encodeURIComponent(token.access_token)}`;
+  const campaignRows: any[] = [];
+  try {
+    while (campaignUrl) {
+      const page = await providerJson(campaignUrl);
+      campaignRows.push(...(page.data ?? []));
+      campaignUrl = page.paging?.next ?? null;
     }
+  } catch {
+    // Keep any valid insight rows if campaign metadata cannot be read.
+  }
+
+  for (const detail of campaignRows) {
+    const id = String(detail.id ?? '');
+    if (!id) continue;
+    const campaign = map.get(id) ?? {
+      id, name: detail.name ?? `Meta campaign ${id}`, status: mapStatus(detail.effective_status),
+      currency, objective: metaObjective(detail.objective), budget_amount: null, budget_type: null, metrics: [],
+    };
+    campaign.name = detail.name ?? campaign.name;
+    campaign.status = mapStatus(detail.effective_status);
+    campaign.objective = metaObjective(detail.objective);
+    campaign.currency = currency;
+    const daily = metaBudget(detail.daily_budget, currency);
+    const lifetime = metaBudget(detail.lifetime_budget, currency);
+    if (daily !== null) {
+      campaign.budget_amount = daily;
+      campaign.budget_type = 'daily';
+    } else if (lifetime !== null) {
+      campaign.budget_amount = lifetime;
+      campaign.budget_type = 'lifetime';
+    }
+    map.set(id, campaign);
+  }
+
+  // Many Meta campaigns use ad-set budgets (ABO), not campaign-level budgets.
+  for (const [id, campaign] of map) {
+    if (campaign.budget_amount !== null) continue;
+    try {
+      let adsetUrl: string | null = `https://graph.facebook.com/v23.0/${id}/adsets?fields=daily_budget,lifetime_budget&limit=500&access_token=${encodeURIComponent(token.access_token)}`;
+      const adsetRows: any[] = [];
+      while (adsetUrl) {
+        const page = await providerJson(adsetUrl);
+        adsetRows.push(...(page.data ?? []));
+        adsetUrl = page.paging?.next ?? null;
+      }
+      const dailyValues = adsetRows.map((x:any) => metaBudget(x.daily_budget, currency)).filter((x:number|null): x is number => x !== null);
+      const lifetimeValues = adsetRows.map((x:any) => metaBudget(x.lifetime_budget, currency)).filter((x:number|null): x is number => x !== null);
+      if (dailyValues.length && !lifetimeValues.length) {
+        campaign.budget_amount = dailyValues.reduce((sum:number, x:number) => sum + x, 0);
+        campaign.budget_type = 'daily';
+      } else if (lifetimeValues.length && !dailyValues.length) {
+        campaign.budget_amount = lifetimeValues.reduce((sum:number, x:number) => sum + x, 0);
+        campaign.budget_type = 'lifetime';
+      }
+    } catch { /* Keep budget unset when Meta does not expose ad-set budget details. */ }
   }
   return { currency, campaigns: [...map.values()] };
 }
