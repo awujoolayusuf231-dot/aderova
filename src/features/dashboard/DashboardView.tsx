@@ -153,7 +153,7 @@ export function DashboardView({ scope, clientId, baseCurrency }: DashboardViewPr
             {!isAgency ? (
               <KpiCard label="Cost per platform lead" icon="price_check" value={row && ratio(row.spend, row.platform_leads) !== null ? money(row.spend / row.platform_leads) : '—'} hint="Spend ÷ platform-reported leads" />
             ) : null}
-            <KpiCard label="Platform-reported conversions" icon="shopping_cart_checkout" value={row ? formatNumber(row.platform_conversions) : '—'} hint="Not confirmed sales" />
+            <KpiCard label={platform === 'meta' ? 'Meta-reported purchases' : 'Platform-reported conversions'} icon="shopping_cart_checkout" value={row ? formatNumber(row.platform_conversions) : '—'} hint="Ad-platform attribution; not a verified CRM order" />
             <KpiCard label="Platform-reported value" icon="monetization_on" value={row ? money(row.platform_conversion_value) : '—'} hint="Not confirmed revenue" />
           </div>
 
