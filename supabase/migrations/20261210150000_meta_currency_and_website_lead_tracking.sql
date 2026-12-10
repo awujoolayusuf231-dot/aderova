@@ -72,5 +72,3 @@ begin
 end;
 $$;
 
-revoke all on function private.guard_campaigns() from public, anon;
-grant execute on function private.guard_campaigns() to authenticated;
