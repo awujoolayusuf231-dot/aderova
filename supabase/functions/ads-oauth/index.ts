@@ -130,11 +130,27 @@ async function handleCallback(url: URL) {
     status: 'connected', last_error: null, created_by: oauth.user_id,
   }, { onConflict: 'client_org_id,platform,provider_identity' }).select('id').single();
   if (connectionError || !connection) throw connectionError ?? new Error('Could not save the provider connection.');
+  // Never bulk-attach every account visible to a shared Meta Business Portfolio to one client.
+  // When several accounts are visible, require explicit client/account mapping in the dashboard.
+  if (accounts.length > 1) {
+    return redirect(`${app}/agency/ad-accounts?oauth=account_selection_required&platform=${platform}&accounts=${accounts.length}`);
+  }
   for (const account of accounts) {
-    const { data: existing } = await admin.from('ad_accounts').select('id').eq('client_org_id', oauth.client_org_id).eq('platform', platform).eq('external_account_id', account.id).maybeSingle();
+    const { data: existing, error: existingError } = await admin.from('ad_accounts')
+      .select('id,client_org_id')
+      .eq('platform', platform)
+      .eq('external_account_id', account.id)
+      .maybeSingle();
+    if (existingError) throw existingError;
+    if (existing && existing.client_org_id !== oauth.client_org_id) {
+      throw new Error('This advertising account is already assigned to another client workspace.');
+    }
     const values = { name: account.name, external_account_id: account.id, status: 'active', connection: 'api', connection_id: connection.id, notes: account.currency ? `Account currency: ${account.currency}` : null };
     if (existing) await admin.from('ad_accounts').update(values).eq('id', existing.id);
-    else await admin.from('ad_accounts').insert({ client_org_id: oauth.client_org_id, platform, ...values, created_by: oauth.user_id });
+    else {
+      const { error: insertError } = await admin.from('ad_accounts').insert({ client_org_id: oauth.client_org_id, platform, ...values, created_by: oauth.user_id });
+      if (insertError) throw insertError;
+    }
   }
   return redirect(`${app}/agency/ad-accounts?oauth=connected&platform=${platform}&accounts=${accounts.length}`);
 }
