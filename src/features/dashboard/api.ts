@@ -86,7 +86,14 @@ export function useEnsureExchangeRates(from: string, to: string, enabled: boolea
     enabled: enabled && Boolean(from && to && from <= to),
     staleTime: 12 * 60 * 60 * 1000,
     queryFn: async () => {
-      const { data, error } = await supabase.functions.invoke('fx-rates', { body: { from, to } });
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw new Error(sessionError.message);
+      const accessToken = sessionData.session?.access_token;
+      if (!accessToken) throw new Error('Your session has expired. Please sign in again.');
+      const { data, error } = await supabase.functions.invoke('fx-rates', {
+        body: { from, to },
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
       if (error) throw new Error(error.message);
       if (!data?.ok && !data?.latest_usd_ngn) throw new Error(data?.error ?? 'Exchange-rate data is unavailable.');
       return data as { ok: boolean; latest_usd_ngn: { rate: number; rate_date: string; source: string } | null; failed_dates: number };
