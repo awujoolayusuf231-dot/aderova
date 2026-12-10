@@ -125,6 +125,18 @@ async function handleCallback(url: URL) {
     throw new Error('The selected ad account was not found in the authorized Meta account list. Check the account ID and try again.');
   }
   const accounts = expectedAccountId ? discoveredAccounts.filter((account: any) => String(account.id) === expectedAccountId) : discoveredAccounts;
+  // Do not persist a client-scoped connection until the agency has selected one account.
+  if (accounts.length > 1) return redirect(`${app}/agency/ad-accounts?oauth=account_selection_required&platform=${platform}&accounts=${accounts.length}`);
+  if (accounts.length === 0) throw new Error('No advertising accounts were returned for this authorization.');
+  const { data: currentOwner, error: ownerLookupError } = await admin.from('ad_accounts')
+    .select('id,client_org_id')
+    .eq('platform', platform)
+    .eq('external_account_id', accounts[0].id)
+    .maybeSingle();
+  if (ownerLookupError) throw ownerLookupError;
+  if (currentOwner && currentOwner.client_org_id !== oauth.client_org_id) {
+    throw new Error('This advertising account is already assigned to another client workspace.');
+  }
   const encrypted = await encrypt(JSON.stringify(token));
   const providerIdentity = platform === 'google' ? `google-${oauth.user_id}` : `${platform}-${oauth.user_id}`;
   const { data: connection, error: connectionError } = await admin.from('ad_platform_connections').upsert({
@@ -137,10 +149,6 @@ async function handleCallback(url: URL) {
   if (connectionError || !connection) throw connectionError ?? new Error('Could not save the provider connection.');
   // Never bulk-attach every account visible to a shared Meta Business Portfolio to one client.
   // When several accounts are visible, require explicit client/account mapping in the dashboard.
-  if (accounts.length > 1) {
-    return redirect(`${app}/agency/ad-accounts?oauth=account_selection_required&platform=${platform}&accounts=${accounts.length}`);
-  }
-  if (accounts.length === 0) throw new Error('No advertising accounts were returned for this authorization.');
   for (const account of accounts) {
     const { data: existing, error: existingError } = await admin.from('ad_accounts')
       .select('id,client_org_id')
