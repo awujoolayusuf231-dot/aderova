@@ -4,6 +4,16 @@ import type {
   AdPlatform, CommerceSeriesRow, CommerceSummaryRow, DashboardClientRow, DashboardPlatformRow, DashboardSeriesRow, DashboardTotalsRow, LeadSeriesRow, LeadStatsRow,
 } from '@/types/database';
 
+export type WebsiteAnalyticsSummary = {
+  pageviews: number;
+  sessions: number;
+  visitors: number;
+  sites: number;
+  daily: Array<{ day: string; pageviews: number; sessions: number }>;
+  top_pages: Array<{ page_path: string; views: number }>;
+  sources: Array<{ source: string; visits: number }>;
+};
+
 export interface DashboardFilters {
   from: string;
   to: string;
@@ -110,6 +120,21 @@ export function useLeadSeries(f: { from: string; to: string; clientId: string | 
       const { data, error } = await supabase.rpc('lead_series', { p_from: f.from, p_to: f.to, p_client: f.clientId });
       fail(error);
       return data ?? [];
+    },
+  });
+}
+
+/** Anonymous website traffic summary for one client workspace. */
+export function useWebsiteAnalyticsSummary(clientId: string | null, from: string, to: string) {
+  return useQuery({
+    queryKey: ['dash-website-summary', clientId, from, to],
+    enabled: Boolean(clientId && from && to && from <= to),
+    queryFn: async (): Promise<WebsiteAnalyticsSummary> => {
+      const { data, error } = await supabase.rpc('website_analytics_summary', {
+        p_client_org: clientId as string, p_from: from, p_to: to,
+      });
+      fail(error);
+      return (data ?? { pageviews: 0, sessions: 0, visitors: 0, sites: 0, daily: [], top_pages: [], sources: [] }) as WebsiteAnalyticsSummary;
     },
   });
 }

@@ -15,7 +15,7 @@ import {
   formatDate, formatMoney, formatNumber, PLATFORM_LABELS, rangeFor, ratio, STATUS_LABELS, type RangePreset,
 } from '@/lib/format';
 import type { AdPlatform } from '@/types/database';
-import { useDashboardBreakdowns, useDashboardTotals, useEnsureExchangeRates, useLeadSeries, useLeadStats, useStatusCounts, type DashboardFilters } from './api';
+import { useCommerceSummary, useDashboardBreakdowns, useDashboardTotals, useEnsureExchangeRates, useLeadSeries, useLeadStats, useStatusCounts, useWebsiteAnalyticsSummary, type DashboardFilters } from './api';
 import { ClientChart, LeadChart, PlatformChart, SpendChart } from './charts';
 
 interface DashboardViewProps {
@@ -29,16 +29,6 @@ const PRESETS: { id: RangePreset; label: string }[] = [
   { id: '7d', label: 'Last 7 days' }, { id: '30d', label: 'Last 30 days' }, { id: '90d', label: 'Last 90 days' },
   { id: 'month', label: 'This month' }, { id: 'custom', label: 'Custom range' },
 ];
-
-function NotYet({ label, phase }: { label: string; phase: string }) {
-  return (
-    <div className="rounded-xl border border-dashed border-line-strong bg-white/60 p-4">
-      <p className="text-xs font-semibold uppercase tracking-wider text-muted">{label}</p>
-      <p className="mt-2 text-sm font-semibold text-muted">Not recorded yet</p>
-      <p className="mt-1 text-xs text-muted">Available from {phase}</p>
-    </div>
-  );
-}
 
 function ChartCard({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return (
@@ -82,11 +72,15 @@ export function DashboardView({ scope, clientId, baseCurrency }: DashboardViewPr
   const totals = useDashboardTotals({ ...baseFilters, reportCurrency: currency }, hasSourceData && fxRates.isSuccess);
   const row = totals.data?.[0] ?? null;
   const { series, platforms, clients: byClient } = useDashboardBreakdowns(baseFilters, currency, isAgency && !clientFilter, fxRates.isSuccess);
+  const singleClient = baseFilters.clientId !== null;
   const status = useStatusCounts(baseFilters.clientId);
   const leadStats = useLeadStats({ from: range.from, to: range.to, clientId: baseFilters.clientId });
   const leadSeries = useLeadSeries({ from: range.from, to: range.to, clientId: baseFilters.clientId });
+  const commerce = useCommerceSummary({ from: range.from, to: range.to, clientId: baseFilters.clientId, currency });
+  const websiteAnalytics = useWebsiteAnalyticsSummary(singleClient ? baseFilters.clientId : null, range.from, range.to);
   const stats = leadStats.data ?? null;
-  const singleClient = baseFilters.clientId !== null;
+  const commerceRow = commerce.data?.[0] ?? null;
+  const attributedRoas = ratio(commerceRow?.attributed_revenue ?? 0, commerceRow?.ad_spend ?? 0);
   const platformFiltered = platform !== '';
 
   const activeClients = (clients.data ?? []).filter((c) => c.status === 'active').length;
@@ -158,16 +152,48 @@ export function DashboardView({ scope, clientId, baseCurrency }: DashboardViewPr
           </div>
 
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 md:gap-4">
-            <NotYet label="Website visitors" phase="Phase 2.6" />
+            <KpiCard
+              label="Website visitors"
+              icon="group"
+              value={singleClient && websiteAnalytics.data ? formatNumber(websiteAnalytics.data.visitors) : '—'}
+              hint={!singleClient ? 'Select a client to view website traffic' : websiteAnalytics.isError ? 'Website analytics access or data is unavailable' : 'Unique anonymous visitors'}
+              loading={singleClient && websiteAnalytics.isPending}
+            />
             <KpiCard label={isAgency ? 'Leads' : 'CRM-recorded leads'} icon="contacts" value={stats ? formatNumber(stats.total) : '—'} hint={platformFiltered ? 'Not filtered by platform' : 'By creation date (UTC)'} />
             <KpiCard label="Qualified leads" icon="verified" value={stats ? formatNumber(stats.qualified) : '—'} hint="Reached Qualified or Won" />
-            <NotYet label={isAgency ? 'Recorded orders' : 'CRM-recorded orders'} phase="Phase 2.5" />
-            <NotYet label="Tracked revenue" phase="Phase 2.5" />
-            {!isAgency ? <NotYet label="ROAS (attributed revenue)" phase="Phase 2.5" /> : null}
+            <KpiCard
+              label="Paid orders recorded"
+              icon="receipt"
+              value={commerce.isError ? '—' : formatNumber(commerceRow?.orders_counted ?? 0)}
+              hint={commerce.isError ? 'Sales module access or data is unavailable' : 'Paid, non-cancelled orders in this period'}
+              loading={commerce.isPending}
+            />
+            <KpiCard
+              label="Tracked net revenue"
+              icon="monetization_on"
+              value={commerce.isError ? '—' : money(commerceRow?.net_revenue ?? 0)}
+              hint={commerce.isError ? 'Sales module access or data is unavailable' : 'Paid revenue after recorded refunds'}
+              loading={commerce.isPending}
+            />
+            {!isAgency ? (
+              <KpiCard
+                label="ROAS (attributed revenue)"
+                icon="trending_up"
+                value={attributedRoas !== null ? `${attributedRoas.toFixed(2)}x` : '—'}
+                hint={commerce.isError ? 'Sales module access or data is unavailable' : 'Campaign-attributed net revenue ÷ ad spend'}
+                loading={commerce.isPending}
+              />
+            ) : null}
             {singleClient ? (
               <KpiCard label="Cost per lead (CRM)" icon="price_check" value={!platformFiltered && row && stats && stats.total > 0 ? money(row.spend / stats.total) : '—'} hint={platformFiltered ? 'Clear the platform filter to calculate' : 'Ad spend ÷ CRM-recorded leads'} />
             ) : null}
-            <NotYet label="Contribution after advertising" phase="Phase 2.5" />
+            <KpiCard
+              label="Contribution after advertising"
+              icon="account_balance"
+              value={commerce.isError ? '—' : money(commerceRow?.contribution ?? 0)}
+              hint={commerce.isError ? 'Sales module access or data is unavailable' : 'Net revenue less product costs, expenses and ad spend'}
+              loading={commerce.isPending}
+            />
           </div>
 
           {!hasSourceData ? (

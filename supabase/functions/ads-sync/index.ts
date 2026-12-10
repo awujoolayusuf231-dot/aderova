@@ -38,9 +38,9 @@ async function providerJson(url: string, init?: RequestInit) {
   return body;
 }
 function dateString(date: Date) { return date.toISOString().slice(0, 10); }
-function lastThirtyDays() {
+function lastNinetyDays() {
   const end = new Date();
-  const start = new Date(end); start.setUTCDate(start.getUTCDate() - 29);
+  const start = new Date(end); start.setUTCDate(start.getUTCDate() - 89);
   return { start: dateString(start), end: dateString(end) };
 }
 function number(value: unknown) { const n = Number(value ?? 0); return Number.isFinite(n) ? n : 0; }
@@ -54,23 +54,126 @@ function mapStatus(value: unknown): 'active' | 'paused' | 'completed' {
   if (['PAUSED','CAMPAIGN_STATUS_PAUSED','3'].includes(s)) return 'paused';
   return 'completed';
 }
-type NormalizedCampaign = { id: string; name: string; status: 'active'|'paused'|'completed'; metrics: Array<{ date: string; spend: number; impressions: number; reach: number; clicks: number; leads: number; conversions: number; value: number }> };
+type NormalizedCampaign = {
+  id: string;
+  name: string;
+  status: 'active'|'paused'|'completed';
+  currency?: string;
+  objective?: 'awareness'|'traffic'|'engagement'|'leads'|'sales'|'app_installs'|'other';
+  budget_amount?: number | null;
+  budget_type?: 'daily'|'lifetime'|null;
+  metrics: Array<{ date: string; spend: number; impressions: number; reach: number; clicks: number; leads: number; conversions: number; value: number }>;
+};
 
-async function syncMeta(accountId: string, token: any, range: {start:string;end:string}): Promise<NormalizedCampaign[]> {
+function metaObjective(value: unknown): NormalizedCampaign['objective'] {
+  const v = String(value ?? '').toUpperCase();
+  if (v.includes('AWARENESS') || v.includes('BRAND')) return 'awareness';
+  if (v.includes('TRAFFIC') || v.includes('LINK_CLICKS')) return 'traffic';
+  if (v.includes('ENGAGEMENT') || v.includes('POST_ENGAGEMENT')) return 'engagement';
+  if (v.includes('LEAD')) return 'leads';
+  if (v.includes('SALES') || v.includes('CONVERSION') || v.includes('CATALOG')) return 'sales';
+  if (v.includes('APP_INSTALL') || v.includes('APP_PROMOTION')) return 'app_installs';
+  return 'other';
+}
+
+function metaMinorUnitDivisor(currency: string): number {
+  try {
+    const fractionDigits = new Intl.NumberFormat('en-US', { style: 'currency', currency: currency.toUpperCase() })
+      .resolvedOptions().maximumFractionDigits;
+    return 10 ** fractionDigits;
+  } catch {
+    // USD/NGN-style fallback if the runtime does not recognize a provider currency.
+    return 100;
+  }
+}
+
+function metaBudget(value: unknown, currency: string): number | null {
+  const raw = Number(value);
+  return Number.isFinite(raw) && raw > 0 ? raw / metaMinorUnitDivisor(currency) : null;
+}
+
+async function syncMeta(accountId: string, token: any, range: {start:string;end:string}): Promise<{currency:string;campaigns:NormalizedCampaign[]}> {
+  const account = await providerJson(`https://graph.facebook.com/v23.0/act_${encodeURIComponent(accountId)}?fields=currency&access_token=${encodeURIComponent(token.access_token)}`);
+  const currency = String(account.currency ?? '').toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency)) throw new Error(`Meta did not return a valid currency for ad account ${accountId}; spend was not imported to avoid mislabelling.`);
+
   const params = new URLSearchParams({ level: 'campaign', time_increment: '1', time_range: JSON.stringify({ since: range.start, until: range.end }), fields: 'campaign_id,campaign_name,objective,impressions,reach,clicks,spend,actions,action_values,date_start,date_stop', limit: '500', access_token: token.access_token });
-  const result = await providerJson(`https://graph.facebook.com/v23.0/act_${encodeURIComponent(accountId)}/insights?${params}`);
+  let nextUrl: string | null = `https://graph.facebook.com/v23.0/act_${encodeURIComponent(accountId)}/insights?${params}`;
+  const insightRows: any[] = [];
+  while (nextUrl) {
+    const page = await providerJson(nextUrl);
+    insightRows.push(...(page.data ?? []));
+    nextUrl = page.paging?.next ?? null;
+  }
+
   const map = new Map<string, NormalizedCampaign>();
-  for (const row of result.data ?? []) {
+  for (const row of insightRows) {
     const id = String(row.campaign_id ?? ''); if (!id) continue;
-    const campaign = map.get(id) ?? { id, name: row.campaign_name ?? `Meta campaign ${id}`, status: 'active', metrics: [] };
+    const campaign = map.get(id) ?? { id, name: row.campaign_name ?? `Meta campaign ${id}`, status: 'active', currency, objective: metaObjective(row.objective), budget_amount: null, budget_type: null, metrics: [] };
     campaign.metrics.push({ date: row.date_start, spend: number(row.spend), impressions: number(row.impressions), reach: number(row.reach), clicks: number(row.clicks), leads: actionValue(row.actions, 'lead','onsite_conversion.lead_grouped','offsite_conversion.fb_pixel_lead'), conversions: actionValue(row.actions, 'purchase','omni_purchase'), value: actionValue(row.action_values, 'purchase','omni_purchase') });
     map.set(id, campaign);
   }
-  const ids = [...map.keys()];
-  for (const id of ids) {
-    try { const c = await providerJson(`https://graph.facebook.com/v23.0/${id}?fields=name,effective_status&access_token=${encodeURIComponent(token.access_token)}`); map.get(id)!.status = mapStatus(c.effective_status); } catch { /* Insights remain useful if status lookup is unavailable. */ }
+
+  // Load all campaigns as well as those with insights so zero-spend campaigns can
+  // still display their actual budget and status.
+  let campaignUrl: string | null = `https://graph.facebook.com/v23.0/act_${encodeURIComponent(accountId)}/campaigns?fields=id,name,effective_status,objective,daily_budget,lifetime_budget&limit=500&access_token=${encodeURIComponent(token.access_token)}`;
+  const campaignRows: any[] = [];
+  try {
+    while (campaignUrl) {
+      const page = await providerJson(campaignUrl);
+      campaignRows.push(...(page.data ?? []));
+      campaignUrl = page.paging?.next ?? null;
+    }
+  } catch {
+    // Keep any valid insight rows if campaign metadata cannot be read.
   }
-  return [...map.values()];
+
+  for (const detail of campaignRows) {
+    const id = String(detail.id ?? '');
+    if (!id) continue;
+    const campaign = map.get(id) ?? {
+      id, name: detail.name ?? `Meta campaign ${id}`, status: mapStatus(detail.effective_status),
+      currency, objective: metaObjective(detail.objective), budget_amount: null, budget_type: null, metrics: [],
+    };
+    campaign.name = detail.name ?? campaign.name;
+    campaign.status = mapStatus(detail.effective_status);
+    campaign.objective = metaObjective(detail.objective);
+    campaign.currency = currency;
+    const daily = metaBudget(detail.daily_budget, currency);
+    const lifetime = metaBudget(detail.lifetime_budget, currency);
+    if (daily !== null) {
+      campaign.budget_amount = daily;
+      campaign.budget_type = 'daily';
+    } else if (lifetime !== null) {
+      campaign.budget_amount = lifetime;
+      campaign.budget_type = 'lifetime';
+    }
+    map.set(id, campaign);
+  }
+
+  // Many Meta campaigns use ad-set budgets (ABO), not campaign-level budgets.
+  for (const [id, campaign] of map) {
+    if (campaign.budget_amount !== null) continue;
+    try {
+      let adsetUrl: string | null = `https://graph.facebook.com/v23.0/${id}/adsets?fields=daily_budget,lifetime_budget&limit=500&access_token=${encodeURIComponent(token.access_token)}`;
+      const adsetRows: any[] = [];
+      while (adsetUrl) {
+        const page = await providerJson(adsetUrl);
+        adsetRows.push(...(page.data ?? []));
+        adsetUrl = page.paging?.next ?? null;
+      }
+      const dailyValues = adsetRows.map((x:any) => metaBudget(x.daily_budget, currency)).filter((x:number|null): x is number => x !== null);
+      const lifetimeValues = adsetRows.map((x:any) => metaBudget(x.lifetime_budget, currency)).filter((x:number|null): x is number => x !== null);
+      if (dailyValues.length && !lifetimeValues.length) {
+        campaign.budget_amount = dailyValues.reduce((sum:number, x:number) => sum + x, 0);
+        campaign.budget_type = 'daily';
+      } else if (lifetimeValues.length && !dailyValues.length) {
+        campaign.budget_amount = lifetimeValues.reduce((sum:number, x:number) => sum + x, 0);
+        campaign.budget_type = 'lifetime';
+      }
+    } catch { /* Keep budget unset when Meta does not expose ad-set budget details. */ }
+  }
+  return { currency, campaigns: [...map.values()] };
 }
 async function syncTikTok(accountId: string, token: any, range: {start:string;end:string}): Promise<NormalizedCampaign[]> {
   const metrics = ['spend','impressions','reach','clicks','conversion','conversion_value'];
@@ -164,7 +267,9 @@ async function getUsableToken(connection: any): Promise<any> {
 async function saveSyncedCampaign(connection: any, account: any, campaign: NormalizedCampaign) {
   const identity = { client_org_id: connection.client_org_id, platform: connection.platform, external_campaign_id: campaign.id };
   const values = {
-    ad_account_id: account.id, name: campaign.name, objective: 'other', status: campaign.status,
+    ad_account_id: account.id, name: campaign.name, objective: campaign.objective ?? 'other', status: campaign.status,
+    ...(campaign.currency ? { currency: campaign.currency } : {}),
+    ...(campaign.budget_amount !== undefined ? { budget_amount: campaign.budget_amount, budget_type: campaign.budget_type ?? null } : {}),
     last_synced_at: new Date().toISOString(), notes: 'Synced automatically from advertising platform.',
   };
   const { data: existing, error: lookupError } = await admin.from('campaigns').select('id').match(identity).maybeSingle();
@@ -204,14 +309,22 @@ async function syncConnection(connection:any, triggerSource:'manual'|'scheduled'
   let campaignsSeen = 0, metricsWritten = 0;
   try {
     const token = await getUsableToken(connection);
-    const range = lastThirtyDays();
+    const range = lastNinetyDays();
     const { data: accounts, error: accountError } = await admin.from('ad_accounts').select('id,external_account_id,name').eq('connection_id',connection.id);
     if (accountError) throw accountError;
     for (const account of accounts ?? []) {
       if (!account.external_account_id) continue;
-      const campaigns = connection.platform === 'meta' ? await syncMeta(account.external_account_id,token,range)
-        : connection.platform === 'tiktok' ? await syncTikTok(account.external_account_id,token,range)
-        : await syncGoogle(account.external_account_id,token,range);
+      let campaigns: NormalizedCampaign[];
+      if (connection.platform === 'meta') {
+        const meta = await syncMeta(account.external_account_id, token, range);
+        campaigns = meta.campaigns;
+        const { error: accountCurrencyError } = await admin.from('ad_accounts').update({ currency: meta.currency }).eq('id', account.id);
+        if (accountCurrencyError) throw accountCurrencyError;
+      } else if (connection.platform === 'tiktok') {
+        campaigns = await syncTikTok(account.external_account_id, token, range);
+      } else {
+        campaigns = await syncGoogle(account.external_account_id, token, range);
+      }
       for (const c of campaigns) {
         const saved = await saveSyncedCampaign(connection, account, c);
         campaignsSeen++;
