@@ -10,6 +10,7 @@ const NOT_ALLOWED = "You don't have permission to do that.";
 export function useCampaigns(clientId?: string) {
   return useQuery({
     queryKey: ['campaigns', clientId ?? 'all'],
+    refetchInterval: 300_000,
     queryFn: async (): Promise<CampaignRow[]> => {
       let q = supabase.from('campaigns').select('*').order('created_at', { ascending: false });
       if (clientId) q = q.eq('client_org_id', clientId);
@@ -23,6 +24,7 @@ export function useCampaigns(clientId?: string) {
 export function useCampaign(id: string | undefined) {
   return useQuery({
     queryKey: ['campaign', id],
+    refetchInterval: 300_000,
     enabled: Boolean(id),
     queryFn: async (): Promise<CampaignRow | null> => {
       const { data, error } = await supabase.from('campaigns').select('*').eq('id', id as string).maybeSingle();
@@ -35,6 +37,7 @@ export function useCampaign(id: string | undefined) {
 export function useCampaignTotals(clientId?: string) {
   return useQuery({
     queryKey: ['campaign-totals', clientId ?? 'all'],
+    refetchInterval: 300_000,
     queryFn: async (): Promise<CampaignTotalsRow[]> => {
       const { data, error } = await supabase.rpc('campaign_totals', { p_client: clientId ?? null });
       if (error) throw new Error(error.message);
@@ -46,6 +49,7 @@ export function useCampaignTotals(clientId?: string) {
 export function useCampaignMetrics(campaignId: string | undefined) {
   return useQuery({
     queryKey: ['campaign-metrics', campaignId],
+    refetchInterval: 300_000,
     enabled: Boolean(campaignId),
     queryFn: async (): Promise<MetricRow[]> => {
       const { data, error } = await supabase
