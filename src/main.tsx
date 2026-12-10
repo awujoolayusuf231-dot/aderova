@@ -19,8 +19,10 @@ const queryClient = new QueryClient({
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((error) => {
-      console.warn('Aderova Pulse offline shell could not be registered.', error);
+    // OneSignal already uses this root-scope worker for web push. PWA caching
+    // is integrated into it so a second "/" worker cannot replace push support.
+    void navigator.serviceWorker.register('/OneSignalSDKWorker.js', { scope: '/' }).catch((error) => {
+      console.warn('Aderova Pulse service worker could not be registered.', error);
     });
   });
 }
