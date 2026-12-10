@@ -218,7 +218,7 @@ export function CampaignDetailPage({ base, mode }: CampaignDetailPageProps) {
                 {series.length > 0 ? (
                   <Card className="p-4 md:p-5">
                     <h2 className="text-base font-semibold text-navy">Spend over time</h2>
-                    <p className="mb-3 text-xs text-muted">Source: manual entry and CSV import. Reported conversion value is not confirmed revenue.</p>
+                    <p className="mb-3 text-xs text-muted">Source: Meta/TikTok/Google sync, manual entry and CSV import. Reported conversion value is not confirmed revenue.</p>
                     <SpendChart data={series} currency={c.currency} />
                   </Card>
                 ) : (
