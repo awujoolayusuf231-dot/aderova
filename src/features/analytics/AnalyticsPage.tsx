@@ -77,6 +77,14 @@ function leadConversionSnippet(writeKey: string, endpoint: string, publishableKe
   var status = document.getElementById('aderova-lead-status');
   if (!form || form.dataset.aderovaReady === '1') return;
   form.dataset.aderovaReady = '1';
+  function makeId() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (ch) {
+      var r = Math.random() * 16 | 0;
+      return (ch === 'x' ? r : (r & 3 | 8)).toString(16);
+    });
+  }
+  var submissionId = makeId();
   form.addEventListener('submit', async function (event) {
     event.preventDefault();
     var values = new FormData(form);
@@ -93,7 +101,7 @@ function leadConversionSnippet(writeKey: string, endpoint: string, publishableKe
     var query = new URLSearchParams(window.location.search);
     var payload = {
       write_key: KEY,
-      submission_id: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(16).slice(2),
+      submission_id: submissionId,
       full_name: String(values.get('full_name') || '').trim(),
       email: email || null,
       phone: phone || null,
@@ -114,7 +122,13 @@ function leadConversionSnippet(writeKey: string, endpoint: string, publishableKe
       });
       var result = await response.json().catch(function () { return {}; });
       if (!response.ok || !result.ok) throw new Error(result.error || 'Could not record your details. Please try again.');
-      if (typeof window.fbq === 'function') window.fbq('trackSingle', PIXEL_ID, 'Lead');
+      var pixelEventKey = 'aderova_pixel_lead_' + submissionId;
+      var alreadyTracked = false;
+      try { alreadyTracked = window.sessionStorage.getItem(pixelEventKey) === '1'; } catch (_) {}
+      if (!alreadyTracked && typeof window.fbq === 'function') {
+        window.fbq('trackSingle', PIXEL_ID, 'Lead', { eventID: submissionId });
+        try { window.sessionStorage.setItem(pixelEventKey, '1'); } catch (_) {}
+      }
       form.innerHTML = '<p style="margin:0;color:#067647;font-weight:600">Thank you. Your order request has been recorded.</p>';
     } catch (error) {
       status.textContent = error && error.message ? error.message : 'Something went wrong. Please try again.';
