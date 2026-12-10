@@ -185,7 +185,7 @@ export function CampaignDetailPage({ base, mode }: CampaignDetailPageProps) {
         description={`${PLATFORM_LABELS[c.platform]} · ${OBJECTIVE_LABELS[c.objective]} · ${c.currency}`}
         actions={
           <>
-            <StatusPill tone={STATUS_TONE[c.status]}>{STATUS_LABELS[c.status]}</StatusPill>
+            <StatusPill tone={STATUS_TONE[c.status]}>{c.platform === 'meta' && c.status === 'archived' ? 'Inactive' : STATUS_LABELS[c.status]}</StatusPill>
             {canWrite ? <LinkButton to={`/agency/campaigns/${c.id}/edit`} variant="secondary" icon="edit">Edit</LinkButton> : null}
             {canDelete && mode === 'agency' ? <Button variant="ghost" icon="delete" className="hover:!text-danger" onClick={() => setDeleting(true)}>Delete</Button> : null}
           </>
