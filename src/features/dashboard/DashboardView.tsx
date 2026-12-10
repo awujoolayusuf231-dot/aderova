@@ -15,7 +15,7 @@ import {
   formatDate, formatMoney, formatNumber, PLATFORM_LABELS, rangeFor, ratio, STATUS_LABELS, type RangePreset,
 } from '@/lib/format';
 import type { AdPlatform } from '@/types/database';
-import { useCommerceSummary, useDashboardBreakdowns, useDashboardTotals, useEnsureExchangeRates, useLeadSeries, useLeadStats, useStatusCounts, useWebsiteAnalyticsSummary, type DashboardFilters } from './api';
+import { useCommerceSummary, useDashboardBreakdowns, useDashboardTotals, useEnsureExchangeRates, useLeadSeries, useLeadStats, useOrderCount, useStatusCounts, useWebsiteAnalyticsSummary, type DashboardFilters } from './api';
 import { ClientChart, LeadChart, PlatformChart, SpendChart } from './charts';
 
 interface DashboardViewProps {
@@ -77,6 +77,7 @@ export function DashboardView({ scope, clientId, baseCurrency }: DashboardViewPr
   const leadStats = useLeadStats({ from: range.from, to: range.to, clientId: baseFilters.clientId });
   const leadSeries = useLeadSeries({ from: range.from, to: range.to, clientId: baseFilters.clientId });
   const commerce = useCommerceSummary({ from: range.from, to: range.to, clientId: baseFilters.clientId, currency });
+  const orderCount = useOrderCount({ from: range.from, to: range.to, clientId: baseFilters.clientId });
   const websiteAnalytics = useWebsiteAnalyticsSummary(singleClient ? baseFilters.clientId : null, range.from, range.to);
   const stats = leadStats.data ?? null;
   const commerceRow = commerce.data?.[0] ?? null;
@@ -147,7 +148,7 @@ export function DashboardView({ scope, clientId, baseCurrency }: DashboardViewPr
             {!isAgency ? (
               <KpiCard label="Cost per platform lead" icon="price_check" value={row && ratio(row.spend, row.platform_leads) !== null ? money(row.spend / row.platform_leads) : '—'} hint="Spend ÷ platform-reported leads" />
             ) : null}
-            <KpiCard label={platform === 'meta' ? 'Meta-reported purchases' : 'Platform-reported conversions'} icon="shopping_cart_checkout" value={row ? formatNumber(row.platform_conversions) : '—'} hint="Ad-platform attribution; not a verified CRM order" />
+            <KpiCard label={isAgency ? 'Total conversions' : 'Platform-reported conversions'} icon="shopping_cart_checkout" value={row ? formatNumber(row.platform_conversions) : '—'} hint="Reported by connected ad platforms; not confirmed CRM sales" />
             <KpiCard label="Platform-reported value" icon="monetization_on" value={row ? money(row.platform_conversion_value) : '—'} hint="Not confirmed revenue" />
           </div>
 
@@ -161,6 +162,14 @@ export function DashboardView({ scope, clientId, baseCurrency }: DashboardViewPr
             />
             <KpiCard label={isAgency ? 'Leads' : 'CRM-recorded leads'} icon="contacts" value={stats ? formatNumber(stats.total) : '—'} hint={platformFiltered ? 'Not filtered by platform' : 'By creation date (UTC)'} />
             <KpiCard label="Qualified leads" icon="verified" value={stats ? formatNumber(stats.qualified) : '—'} hint="Reached Qualified or Won" />
+            <KpiCard label="Won leads" icon="check_circle" value={stats ? formatNumber(stats.won) : '—'} hint="Leads manually confirmed as won" />
+            <KpiCard
+              label="Orders recorded"
+              icon="receipt_long"
+              value={orderCount.isError ? '—' : formatNumber(orderCount.data ?? 0)}
+              hint={orderCount.isError ? 'Sales module access or data is unavailable' : 'All CRM orders in this period, including pending and unpaid'}
+              loading={orderCount.isPending}
+            />
             <KpiCard
               label="Paid orders recorded"
               icon="receipt"
