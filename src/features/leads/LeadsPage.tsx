@@ -159,7 +159,7 @@ export function LeadsPage({ base, clientId, agencyMode }: LeadsPageProps) {
                     <p className="truncate text-sm font-semibold text-ink">{l.customer_name}{l.customer_company ? <span className="font-normal text-muted"> · {l.customer_company}</span> : null}</p>
                     <p className="truncate text-xs text-muted">{[l.customer_email, l.customer_phone].filter(Boolean).join(' · ')}</p>
                     <p className="truncate text-xs text-muted">
-                      {[agencyMode && !clientId ? clientName.get(l.client_org_id) : null, LEAD_SOURCE_LABELS[l.source], l.campaign_name].filter(Boolean).join(' · ')}
+                      {[agencyMode && !clientId ? clientName.get(l.client_org_id) : null, LEAD_SOURCE_LABELS[l.source], l.source_label, l.campaign_name].filter(Boolean).join(' · ')}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
