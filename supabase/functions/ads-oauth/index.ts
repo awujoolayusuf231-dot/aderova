@@ -1,0 +1,188 @@
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const appOrigin = (() => { try { return new URL(Deno.env.get('APP_URL') ?? '').origin; } catch { return '*'; } })();
+const cors = {
+  'Access-Control-Allow-Origin': appOrigin,
+  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+const redirect = (url: string) => Response.redirect(url, 302);
+const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+const secretKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? (() => {
+  try { return JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}').default; } catch { return ''; }
+})();
+const admin = createClient(supabaseUrl, secretKey, { auth: { persistSession: false, autoRefreshToken: false } });
+const callbackUrl = `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/ads-oauth`;
+
+type Platform = 'meta' | 'tiktok' | 'google';
+type TokenPayload = { access_token: string; refresh_token?: string; expires_in?: number; token_type?: string; scope?: string };
+const encoder = new TextEncoder();
+const hexToBytes = (hex: string) => new Uint8Array((hex.match(/.{1,2}/g) ?? []).map((x) => parseInt(x, 16)));
+async function sha256(value: string) {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(value));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+async function encrypt(value: string) {
+  const raw = Deno.env.get('ADS_TOKEN_ENCRYPTION_KEY') ?? '';
+  if (!/^[a-f0-9]{64}$/i.test(raw)) throw new Error('ADS_TOKEN_ENCRYPTION_KEY must be a 32-byte hex key.');
+  const key = await crypto.subtle.importKey('raw', hexToBytes(raw), 'AES-GCM', false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoder.encode(value));
+  const bytes = new Uint8Array([...iv, ...new Uint8Array(cipher)]);
+  return btoa(String.fromCharCode(...bytes));
+}
+async function decrypt(value: string) {
+  const raw = Deno.env.get('ADS_TOKEN_ENCRYPTION_KEY') ?? '';
+  if (!/^[a-f0-9]{64}$/i.test(raw)) throw new Error('ADS_TOKEN_ENCRYPTION_KEY is not configured.');
+  const bytes = Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('raw', hexToBytes(raw), 'AES-GCM', false, ['decrypt']);
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, key, bytes.slice(12));
+  return new TextDecoder().decode(plain);
+}
+function required(name: string) { const v = Deno.env.get(name); if (!v) throw new Error(`${name} is not configured in Supabase Edge Function secrets.`); return v; }
+async function responseJson(url: string, init?: RequestInit) {
+  const response = await fetch(url, init);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error_description ?? body.error?.message ?? body.message ?? `Provider request failed (${response.status}).`);
+  return body;
+}
+async function authorizeUser(req: Request, clientId: string, userId: string) {
+  const { data: memberships, error } = await admin.from('organization_memberships').select('role,organization_id,status').eq('user_id', userId).eq('status', 'active');
+  if (error) throw error;
+  const agency = (memberships ?? []).find((m) => m.role === 'agency_owner' || m.role === 'agency_admin' || m.role === 'agency_staff');
+  if (!agency) throw new Error('Only authorized Aderova agency team members can connect ad accounts.');
+  const { data: client, error: clientError } = await admin.from('organizations').select('id,type,status').eq('id', clientId).eq('type', 'client').eq('status', 'active').maybeSingle();
+  if (clientError || !client) throw new Error('Choose an active client workspace.');
+  if (agency.role !== 'agency_owner') {
+    const { data: assignment } = await admin.from('agency_client_assignments').select('id').eq('client_org_id', clientId).eq('user_id', userId).maybeSingle();
+    if (!assignment) throw new Error('You are not assigned to this client.');
+    if (agency.role === 'agency_staff') {
+      const { data: membership } = await admin.from('organization_memberships').select('module_permissions').eq('organization_id', agency.organization_id).eq('user_id', userId).maybeSingle();
+      if (membership?.module_permissions?.campaigns !== true) throw new Error('Campaigns permission is required to connect ad accounts.');
+    }
+  }
+}
+function buildAuthUrl(platform: Platform, state: string) {
+  if (platform === 'meta') {
+    const url = new URL('https://www.facebook.com/v23.0/dialog/oauth');
+    url.search = new URLSearchParams({ client_id: required('META_APP_ID'), redirect_uri: callbackUrl, state, response_type: 'code', scope: 'ads_read,read_insights,business_management' }).toString();
+    return url.toString();
+  }
+  if (platform === 'google') {
+    const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+    url.search = new URLSearchParams({ client_id: required('GOOGLE_ADS_CLIENT_ID'), redirect_uri: callbackUrl, response_type: 'code', scope: 'https://www.googleapis.com/auth/adwords', access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state }).toString();
+    return url.toString();
+  }
+  const url = new URL('https://business-api.tiktok.com/portal/auth');
+  url.search = new URLSearchParams({ app_id: required('TIKTOK_APP_ID'), state }).toString();
+  return url.toString();
+}
+async function exchange(platform: Platform, code: string): Promise<TokenPayload> {
+  if (platform === 'meta') {
+    const short = await responseJson(`https://graph.facebook.com/v23.0/oauth/access_token?${new URLSearchParams({ client_id: required('META_APP_ID'), client_secret: required('META_APP_SECRET'), redirect_uri: callbackUrl, code })}`) as TokenPayload;
+    const long = await responseJson(`https://graph.facebook.com/v23.0/oauth/access_token?${new URLSearchParams({ grant_type: 'fb_exchange_token', client_id: required('META_APP_ID'), client_secret: required('META_APP_SECRET'), fb_exchange_token: short.access_token })}`).catch(() => short) as TokenPayload;
+    return long;
+  }
+  if (platform === 'google') {
+    return await responseJson('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ code, client_id: required('GOOGLE_ADS_CLIENT_ID'), client_secret: required('GOOGLE_ADS_CLIENT_SECRET'), redirect_uri: callbackUrl, grant_type: 'authorization_code' }) }) as TokenPayload;
+  }
+  const result = await responseJson('https://business-api.tiktok.com/open_api/v1.3/oauth2/access_token/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app_id: required('TIKTOK_APP_ID'), secret: required('TIKTOK_APP_SECRET'), auth_code: code }) });
+  const data = result.data ?? result;
+  if (!data.access_token) throw new Error(result.message ?? 'TikTok did not return an access token.');
+  return { access_token: data.access_token, refresh_token: data.refresh_token, expires_in: data.expires_in, scope: data.scope };
+}
+async function discoverAccounts(platform: Platform, token: TokenPayload) {
+  if (platform === 'meta') {
+    const data = await responseJson(`https://graph.facebook.com/v23.0/me/adaccounts?fields=account_id,name,currency,account_status&limit=200&access_token=${encodeURIComponent(token.access_token)}`);
+    return (data.data ?? []).map((a: any) => ({ id: String(a.account_id ?? a.id).replace(/^act_/, ''), name: a.name ?? `Meta account ${a.account_id}`, currency: a.currency ?? null }));
+  }
+  if (platform === 'google') {
+    const data = await responseJson('https://googleads.googleapis.com/v26/customers:listAccessibleCustomers', { headers: { Authorization: `Bearer ${token.access_token}`, 'developer-token': required('GOOGLE_ADS_DEVELOPER_TOKEN') } });
+    return (data.resourceNames ?? []).map((resource: string) => ({ id: resource.split('/').pop(), name: `Google Ads ${resource.split('/').pop()}`, currency: null }));
+  }
+  const data = await responseJson(`https://business-api.tiktok.com/open_api/v1.3/oauth2/advertiser/get/?${new URLSearchParams({ app_id: required('TIKTOK_APP_ID'), secret: required('TIKTOK_APP_SECRET'), access_token: token.access_token })}`);
+  const list = data.data?.list ?? data.data?.advertiser_ids ?? [];
+  return list.map((a: any) => ({ id: String(a.advertiser_id ?? a), name: a.advertiser_name ?? `TikTok advertiser ${a.advertiser_id ?? a}`, currency: a.currency ?? null }));
+}
+async function handleCallback(url: URL) {
+  const app = Deno.env.get('APP_URL')?.replace(/\/+$/, '');
+  if (!app) throw new Error('APP_URL is not configured.');
+  const state = url.searchParams.get('state');
+  const code = url.searchParams.get('code') ?? url.searchParams.get('auth_code');
+  const denied = url.searchParams.get('error') ?? url.searchParams.get('error_description');
+  if (!state) return redirect(`${app}/agency/ad-accounts?oauth=invalid_state`);
+  const { data: oauth, error } = await admin.from('ad_oauth_states').select('*').eq('state_hash', await sha256(state)).is('used_at', null).gt('expires_at', new Date().toISOString()).maybeSingle();
+  if (error || !oauth) return redirect(`${app}/agency/ad-accounts?oauth=expired`);
+  const { data: consumed } = await admin.from('ad_oauth_states').update({ used_at: new Date().toISOString() }).eq('id', oauth.id).is('used_at', null).select('id').maybeSingle();
+  if (!consumed) return redirect(`${app}/agency/ad-accounts?oauth=expired`);
+  if (denied || !code) return redirect(`${app}/agency/ad-accounts?oauth=denied`);
+  const platform = oauth.platform as Platform;
+  const token = await exchange(platform, code);
+  const accounts = await discoverAccounts(platform, token);
+  const encrypted = await encrypt(JSON.stringify(token));
+  const providerIdentity = platform === 'google' ? `google-${oauth.user_id}` : `${platform}-${oauth.user_id}`;
+  const { data: connection, error: connectionError } = await admin.from('ad_platform_connections').upsert({
+    client_org_id: oauth.client_org_id, platform, provider_identity: providerIdentity,
+    account_label: `${platform[0].toUpperCase()}${platform.slice(1)} Ads`, scopes: (token.scope ?? '').split(/[ ,]+/).filter(Boolean),
+    token_ciphertext: encrypted, refresh_ciphertext: token.refresh_token ? await encrypt(token.refresh_token) : null,
+    token_expires_at: token.expires_in ? new Date(Date.now() + token.expires_in * 1000).toISOString() : null,
+    status: 'connected', last_error: null, created_by: oauth.user_id,
+  }, { onConflict: 'client_org_id,platform,provider_identity' }).select('id').single();
+  if (connectionError || !connection) throw connectionError ?? new Error('Could not save the provider connection.');
+  for (const account of accounts) {
+    const { data: existing } = await admin.from('ad_accounts').select('id').eq('client_org_id', oauth.client_org_id).eq('platform', platform).eq('external_account_id', account.id).maybeSingle();
+    const values = { name: account.name, external_account_id: account.id, status: 'active', connection: 'api', connection_id: connection.id, notes: account.currency ? `Account currency: ${account.currency}` : null };
+    if (existing) await admin.from('ad_accounts').update(values).eq('id', existing.id);
+    else await admin.from('ad_accounts').insert({ client_org_id: oauth.client_org_id, platform, ...values, created_by: oauth.user_id });
+  }
+  return redirect(`${app}/agency/ad-accounts?oauth=connected&platform=${platform}&accounts=${accounts.length}`);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  const url = new URL(req.url);
+  if (req.method === 'GET') {
+    try { return await handleCallback(url); }
+    catch (error) { console.error('Ads OAuth callback failed:', error instanceof Error ? error.message : 'unknown'); return redirect(`${(Deno.env.get('APP_URL') ?? '').replace(/\/+$/, '')}/agency/ad-accounts?oauth=error`); }
+  }
+  if (req.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+  try {
+    const authorization = req.headers.get('Authorization') ?? '';
+    const jwt = authorization.replace(/^Bearer\s+/i, '');
+    if (!jwt || jwt === authorization) return json({ error: 'Sign in before connecting an ad account.' }, 401);
+    const { data: auth, error: authError } = await admin.auth.getUser(jwt);
+    if (authError || !auth.user) return json({ error: 'Your session is invalid or expired.' }, 401);
+    const body = await req.json();
+    const action = String(body.action ?? 'connect');
+    const clientId = String(body.client_org_id ?? '');
+    if (!/^[0-9a-f-]{36}$/i.test(clientId)) return json({ error: 'Choose a valid client.' }, 400);
+    await authorizeUser(req, clientId, auth.user.id);
+    if (action === 'disconnect') {
+      const connectionId = String(body.connection_id ?? '');
+      const { data: connection, error: lookupError } = await admin.from('ad_platform_connections').select('id,client_org_id,platform,token_ciphertext').eq('id', connectionId).eq('client_org_id', clientId).maybeSingle();
+      if (lookupError || !connection) return json({ error: 'Connection not found.' }, 404);
+      try {
+        const token = JSON.parse(await decrypt(connection.token_ciphertext)) as TokenPayload;
+        if (connection.platform === 'meta') await fetch(`https://graph.facebook.com/v23.0/me/permissions?access_token=${encodeURIComponent(token.access_token)}`, { method: 'DELETE' });
+      } catch { /* Local credential deletion still proceeds if remote revocation is unavailable. */ }
+      await admin.from('ad_accounts').update({ connection: 'manual', connection_id: null }).eq('connection_id', connectionId);
+      const { error: deleteError } = await admin.from('ad_platform_connections').delete().eq('id', connectionId);
+      if (deleteError) throw deleteError;
+      return json({ disconnected: true });
+    }
+    const platform = body.platform as Platform;
+    if (!['meta', 'tiktok', 'google'].includes(platform)) return json({ error: 'Choose a valid advertising platform.' }, 400);
+    // Fail early if the encryption key is absent; never create a partial connection.
+    const encryptionKey = Deno.env.get('ADS_TOKEN_ENCRYPTION_KEY') ?? '';
+    if (!/^[a-f0-9]{64}$/i.test(encryptionKey)) return json({ error: 'ADS_TOKEN_ENCRYPTION_KEY is missing. Configure the secure token-encryption secret first.' }, 503);
+    await admin.from('ad_oauth_states').delete().lt('expires_at', new Date().toISOString());
+    const state = `${crypto.randomUUID()}${crypto.randomUUID().replaceAll('-', '')}`;
+    const { error: stateError } = await admin.from('ad_oauth_states').insert({ state_hash: await sha256(state), user_id: auth.user.id, client_org_id: clientId, platform, redirect_uri: callbackUrl });
+    if (stateError) throw stateError;
+    return json({ authorization_url: buildAuthUrl(platform, state) });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Could not start the connection.';
+    return json({ error: message }, 400);
+  }
+});
