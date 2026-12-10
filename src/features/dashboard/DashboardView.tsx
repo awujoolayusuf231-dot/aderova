@@ -136,6 +136,7 @@ export function DashboardView({ scope, clientId, baseCurrency }: DashboardViewPr
       {sourceTotals.isError ? <Card><ErrorState message={errorMessage(sourceTotals.error)} onRetry={() => void sourceTotals.refetch()} /></Card> : null}
       {fxRates.isError ? <Card><ErrorState message="Exchange rates could not be loaded. Source-currency figures are not being relabelled as converted amounts." onRetry={() => void fxRates.refetch()} /></Card> : null}
       {row && (row as typeof row & { unconverted?: number }).unconverted ? <p role="status" className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">Some amounts could not be converted because a daily exchange rate is unavailable. Those amounts are excluded from converted totals.</p> : null}
+      {fxRates.data && !fxRates.data.ok ? <p role="status" className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">Some daily FX rates could not be refreshed. The dashboard uses the latest available historical rate and excludes any amounts without a valid rate.</p> : null}
       {totals.isError ? (
         <Card><ErrorState message={errorMessage(totals.error)} onRetry={() => void totals.refetch()} /></Card>
       ) : sourceTotals.isPending || (hasSourceData && (fxRates.isPending || totals.isPending)) ? (
