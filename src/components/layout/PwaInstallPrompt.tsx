@@ -21,8 +21,7 @@ export function PwaInstallPrompt() {
       (navigator as Navigator & { standalone?: boolean }).standalone === true;
     if (standalone) return;
 
-    const saved = window.__pulseInstallPrompt ?? null;
-    if (saved) setInstallEvent(saved);
+    if (window.__pulseInstallPrompt) setInstallEvent(window.__pulseInstallPrompt);
 
     const onBeforeInstall = (event: Event) => {
       event.preventDefault();
@@ -52,16 +51,20 @@ export function PwaInstallPrompt() {
 
   const install = async () => {
     if (!installEvent) return;
-    await installEvent.prompt();
-    const choice = await installEvent.userChoice;
-    if (choice.outcome === 'accepted') {
-      window.__pulseInstallPrompt = undefined;
-      setInstallEvent(null);
+    try {
+      await installEvent.prompt();
+      const choice = await installEvent.userChoice;
+      if (choice.outcome === 'accepted') {
+        window.__pulseInstallPrompt = undefined;
+        setInstallEvent(null);
+      }
+    } catch (error) {
+      console.warn('Aderova Pulse installation prompt was not completed.', error);
     }
   };
 
   return (
-    <aside className="fixed bottom-4 right-4 z-[100] w-[min( calc(100vw-2rem), 360px)] rounded-2xl border border-line bg-white p-4 shadow-2xl" aria-live="polite">
+    <aside className="fixed bottom-4 right-4 z-[100] w-[min(360px,calc(100vw-2rem))] rounded-2xl border border-line bg-white p-4 shadow-2xl" aria-live="polite">
       <div className="flex items-start gap-3">
         <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ink text-lg font-extrabold text-white">P</div>
         <div className="min-w-0 flex-1">
