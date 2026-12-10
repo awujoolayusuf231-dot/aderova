@@ -152,6 +152,21 @@ export function useCommerceSummary(f: { from: string; to: string; clientId: stri
   });
 }
 
+/** Total orders entered in the CRM for the selected date range, regardless of payment status. */
+export function useOrderCount(f: { from: string; to: string; clientId: string | null }) {
+  return useQuery({
+    queryKey: ['dash-order-count', f.from, f.to, f.clientId],
+    queryFn: async (): Promise<number> => {
+      let query = supabase.from('orders').select('id', { count: 'exact', head: true })
+        .gte('order_date', f.from).lte('order_date', f.to);
+      if (f.clientId) query = query.eq('client_org_id', f.clientId);
+      const { count, error } = await query;
+      fail(error);
+      return count ?? 0;
+    },
+  });
+}
+
 export function useCommerceSeries(f: { from: string; to: string; clientId: string | null; currency: string | null }) {
   return useQuery({
     queryKey: ['dash-commerce-series', f.from, f.to, f.clientId, f.currency],
