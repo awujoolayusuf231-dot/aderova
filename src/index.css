@@ -71,3 +71,30 @@
   .report-print-root .rounded-xl, .report-print-root .rounded-lg { border-radius: 0 !important; }
   .report-print-root footer { margin-top: 12px; }
 }
+
+
+@media print {
+  @page { size: A4 portrait; margin: 12mm; }
+  body * { visibility: hidden !important; }
+  .cv-print-root, .cv-print-root * { visibility: visible !important; }
+  .cv-print-root {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: #182230 !important;
+    background: #fff !important;
+  }
+  .cv-print-root .cv-no-print { display: none !important; }
+  .cv-print-root article {
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  .cv-print-root a { color: #142b4a !important; text-decoration: none !important; }
+  .cv-print-root h2, .cv-print-root h3, .cv-print-root h4 { break-after: avoid; }
+  .cv-print-root section, .cv-print-root aside { break-inside: avoid; }
+}
