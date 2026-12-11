@@ -30,6 +30,7 @@ import { NotFound } from '@/pages/NotFound';
 import { ResetPassword } from '@/pages/ResetPassword';
 import { SignIn } from '@/pages/SignIn';
 import { MediaBuyerPortfolio } from '@/pages/MediaBuyerPortfolio';
+import { AgencyHome } from '@/pages/AgencyHome';
 import { useAuth } from '@/features/auth/useAuth';
 
 interface ModuleConfig {
@@ -70,7 +71,8 @@ export function App() {
 
   return (
     <Routes>
-      <Route path="/" element={<RootRedirect />} />
+      <Route path="/" element={<AgencyHome />} />
+      <Route path="/app" element={<RootRedirect />} />
       <Route path="/sign-in" element={<SignIn />} />
       <Route path="/media-buyer" element={<MediaBuyerPortfolio />} />
       <Route path="/no-access" element={<NoAccess />} />
