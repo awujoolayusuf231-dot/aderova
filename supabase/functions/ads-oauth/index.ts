@@ -92,6 +92,16 @@ async function exchange(platform: Platform, code: string): Promise<TokenPayload>
   if (!data.access_token) throw new Error(result.message ?? 'TikTok did not return an access token.');
   return { access_token: data.access_token, refresh_token: data.refresh_token, expires_in: data.expires_in, scope: data.scope };
 }
+async function discoverMetaPages(token: TokenPayload) {
+  const rows: any[] = [];
+  let next: string | null = `https://graph.facebook.com/v23.0/me/accounts?${new URLSearchParams({ fields: 'id,name,access_token,tasks', limit: '200', access_token: token.access_token })}`;
+  while (next) {
+    const page = await responseJson(next);
+    rows.push(...(page.data ?? []));
+    next = page.paging?.next ?? null;
+  }
+  return rows;
+}
 async function discoverAccounts(platform: Platform, token: TokenPayload) {
   if (platform === 'meta') {
     const data = await responseJson(`https://graph.facebook.com/v23.0/me/adaccounts?fields=account_id,name,currency,account_status&limit=200&access_token=${encodeURIComponent(token.access_token)}`);
@@ -174,6 +184,26 @@ async function handleCallback(url: URL) {
       .single();
     if (insertConnectionError || !data) throw insertConnectionError ?? new Error('Could not save the provider connection.');
     connection = data;
+  }
+  if (platform === 'meta') {
+    const pages = await discoverMetaPages(token);
+    const target = pages.find((page: any) => String(page.name ?? '').trim().toLowerCase() === 'vendi computer infotech');
+    if (target?.id && target?.access_token) {
+      const pageCiphertext = await encrypt(JSON.stringify({ access_token: target.access_token }));
+      const pageValues = {
+        client_org_id: oauth.client_org_id, connection_id: connection.id,
+        page_id: String(target.id), page_name: String(target.name),
+        page_token_ciphertext: pageCiphertext, status: 'pending',
+        last_error: null, subscribed_at: null, created_by: oauth.user_id,
+      };
+      const { data: existingPage, error: pageLookupError } = await admin.from('meta_page_connections')
+        .select('id').eq('page_id', String(target.id)).maybeSingle();
+      if (pageLookupError) throw pageLookupError;
+      const pageWrite = existingPage
+        ? await admin.from('meta_page_connections').update(pageValues).eq('id', existingPage.id)
+        : await admin.from('meta_page_connections').insert(pageValues);
+      if (pageWrite.error) throw pageWrite.error;
+    }
   }
   // Never bulk-attach every account visible to a shared Meta Business Portfolio to one client.
   // When several accounts are visible, require explicit client/account mapping in the dashboard.
