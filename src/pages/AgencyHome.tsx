@@ -18,7 +18,7 @@ const pulseFeatures = [
 
 export function AgencyHome() {
   return (
-    <main className="min-h-screen overflow-hidden bg-white text-ink">
+    <main className="min-h-screen overflow-x-clip bg-white text-ink">
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[#101B35]/95 text-white backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
           <a href="#top" className="flex items-center gap-3" aria-label="Aderova Digital home">
