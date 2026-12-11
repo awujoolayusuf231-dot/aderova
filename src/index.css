@@ -11,7 +11,7 @@
   body {
     @apply bg-cloud font-sans text-ink antialiased;
     min-width: 320px;
-    overflow-x: hidden;
+    overflow-x: clip;
     overscroll-behavior-x: none;
   }
   #root, main {
