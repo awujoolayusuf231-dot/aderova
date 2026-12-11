@@ -346,6 +346,7 @@ function AdPerformanceSection({campaignId,currency}:{campaignId:string;currency:
   const ads=query.data??[];
   if(!ads.length)return <Card className="p-4 md:p-5"><h2 className="mb-1 text-base font-semibold text-navy">Individual ad performance</h2><p className="text-sm text-muted">Ad-level Meta reporting will appear here after the next successful sync. Landing-page views require Meta to report the landing_page_view action.</p></Card>;
   const rows=ads.map(ad=>({ad,metrics:ad.ad_daily_metrics??[]}));
+  const hasInsights=rows.some(({metrics})=>metrics.length>0);
   const totals=rows.reduce((a,x)=>{for(const m of x.metrics){a.spend+=Number(m.spend??0);a.views+=Number(m.landing_page_views??0);a.clicks+=Number(m.clicks??0);a.impressions+=Number(m.impressions??0);a.reach+=Number(m.reach??0);a.leads+=Number(m.platform_leads??0);a.conversions+=Number(m.platform_conversions??0);}return a;},{spend:0,views:0,clicks:0,impressions:0,reach:0,leads:0,conversions:0});
   return <Card className="min-w-0 overflow-hidden">
     <div className="border-b border-line px-4 py-3 md:px-5"><h2 className="text-base font-semibold text-navy">Individual ad performance</h2><p className="text-xs text-muted">Meta-reported daily results, refreshed automatically every five minutes.</p></div>
