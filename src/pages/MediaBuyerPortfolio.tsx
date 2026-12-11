@@ -92,12 +92,31 @@ export function MediaBuyerPortfolio() {
         </div>
       </section>
 
+      <section className="border-y border-line bg-white py-16">
+        <div className="mx-auto max-w-6xl px-5 sm:px-8">
+          <p className="text-xs font-bold uppercase tracking-[.2em] text-cobalt">Verified reporting snapshot</p>
+          <h2 className="mt-3 max-w-2xl font-display text-3xl font-extrabold text-navy sm:text-4xl">Meta Ads performance data tracked in Aderova Pulse.</h2>
+          <p className="mt-4 max-w-3xl text-sm leading-6 text-muted">Aggregated from API-sourced ad reporting records in the CRM across 24 campaigns, covering 18 November–11 December 2026. These are combined platform-reported figures, not the result of one campaign or one client.</p>
+          <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-5">
+            {[
+              ['₦285,988.01', 'Reported ad spend'],
+              ['77,531', 'Impressions'],
+              ['67,530', 'Reported reach'],
+              ['2,058', 'Clicks'],
+              ['45', 'Platform conversions'],
+            ].map(([value, label]) => <div key={label} className="rounded-xl border border-line bg-cloud p-4"><p className="text-xl font-extrabold tabular-nums text-navy sm:text-2xl">{value}</p><p className="mt-2 text-xs leading-5 text-muted">{label}</p></div>)}
+          </div>
+          <p className="mt-4 text-xs leading-5 text-muted">Additional API-reported leads: 20. Metrics are aggregated across multiple campaigns and may use different attribution settings. Platform conversions are not independently verified purchases or revenue. Reach is summed from reported campaign/ad rows and is not deduplicated across campaigns. Client identities and account details are intentionally withheld.</p>
+        </div>
+      </section>
+
       <section id="work" className="bg-cloud py-20">
         <div className="mx-auto max-w-6xl px-5 sm:px-8">
           <div className="max-w-2xl">
             <p className="text-xs font-bold uppercase tracking-[.2em] text-cobalt">Featured project</p>
             <h2 className="mt-3 font-display text-3xl font-extrabold text-navy sm:text-4xl">Aderova Pulse — campaign operations & reporting CRM</h2>
             <p className="mt-4 leading-7 text-muted">I built and worked on Aderova Pulse, an agency CRM designed to organise advertising accounts, campaigns and performance reporting across client workspaces.</p>
+            <p className="mt-4 leading-7 text-muted">The CRM also consolidates API-sourced Meta ad metrics. The reporting snapshot on this page is aggregated across campaigns and deliberately excludes client names and account identifiers.</p>
           </div>
           <div className="mt-10 grid overflow-hidden rounded-2xl border border-line bg-white shadow-card lg:grid-cols-[1fr_1fr]">
             <div className="bg-navy p-7 text-white sm:p-10">
