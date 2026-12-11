@@ -29,6 +29,7 @@ import { NoAccess } from '@/pages/NoAccess';
 import { NotFound } from '@/pages/NotFound';
 import { ResetPassword } from '@/pages/ResetPassword';
 import { SignIn } from '@/pages/SignIn';
+import { MediaBuyerPortfolio } from '@/pages/MediaBuyerPortfolio';
 import { useAuth } from '@/features/auth/useAuth';
 
 interface ModuleConfig {
@@ -71,6 +72,7 @@ export function App() {
     <Routes>
       <Route path="/" element={<RootRedirect />} />
       <Route path="/sign-in" element={<SignIn />} />
+      <Route path="/media-buyer" element={<MediaBuyerPortfolio />} />
       <Route path="/no-access" element={<NoAccess />} />
       <Route path="/accept-invite" element={<AcceptInvite />} />
       <Route path="/change-initial-password" element={<ChangeInitialPassword />} />
