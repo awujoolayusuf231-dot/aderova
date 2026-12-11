@@ -56,7 +56,7 @@ export function MediaBuyerPortfolio() {
 
   const copyPortfolioLink = async () => {
     try {
-      await navigator.clipboard.writeText('https://aderovapulse.vercel.app/media-buyer');
+      await navigator.clipboard.writeText('https://aderova.vercel.app/media-buyer');
       setCopied(true);
     } catch {
       setCopied(false);
@@ -202,7 +202,7 @@ export function MediaBuyerPortfolio() {
                   'Building with account separation and access controls in mind.',
                 ].map((point) => <li key={point} className="flex gap-3"><span className="font-bold text-success">✓</span><span>{point}</span></li>)}
               </ul>
-              <a href="https://aderovapulse.vercel.app/" target="_blank" rel="noreferrer" className="mt-8 inline-flex items-center gap-2 rounded-lg bg-cobalt px-5 py-3 text-sm font-semibold text-white hover:bg-cobalt-hover">Open Aderova Pulse <span aria-hidden="true">↗</span></a>
+              <a href="/sign-in" target="_blank" rel="noreferrer" className="mt-8 inline-flex items-center gap-2 rounded-lg bg-cobalt px-5 py-3 text-sm font-semibold text-white hover:bg-cobalt-hover">Open Aderova Pulse <span aria-hidden="true">↗</span></a>
               <p className="mt-3 text-xs leading-5 text-muted">The CRM is a private application. Sign-in is required; this public portfolio does not expose client accounts, ad spend or customer data.</p>
             </div>
           </div>
@@ -371,7 +371,7 @@ export function MediaBuyerPortfolio() {
           <div className="border-b border-line pb-5">
             <h2 className="font-display text-2xl font-extrabold text-navy">AWUJOOLA YUSUF BABATUNDE</h2>
             <p className="mt-1 text-sm font-bold tracking-wide text-cobalt">MEDIA BUYER | PAID ADVERTISING | DIGITAL MARKETING</p>
-            <p className="mt-3 text-sm text-muted">Lagos, Nigeria · 07073634507 · hello@aderovapulse.vercel.app</p>
+            <p className="mt-3 text-sm text-muted">Lagos, Nigeria · 07073634507</p>
             <a className="mt-1 inline-block text-sm font-semibold text-cobalt underline" href="https://www.linkedin.com/in/yusuf-babatunde-awujoola-305290439" target="_blank" rel="noreferrer">linkedin.com/in/yusuf-babatunde-awujoola-305290439</a>
           </div>
           <div className="mt-6 grid gap-7 md:grid-cols-[1.4fr_.8fr]">
