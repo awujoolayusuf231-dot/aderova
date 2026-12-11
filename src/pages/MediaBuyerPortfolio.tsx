@@ -75,6 +75,7 @@ export function MediaBuyerPortfolio() {
             <a href="#capabilities" className="hidden text-sm font-semibold text-muted hover:text-navy sm:inline">Capabilities</a>
             <a href="#work" className="hidden text-sm font-semibold text-muted hover:text-navy sm:inline">Work sample</a>
             <a href="#case-studies" className="hidden text-sm font-semibold text-muted hover:text-navy sm:inline">Case studies</a>
+            <a href="#campaign-strategy" className="hidden text-sm font-semibold text-muted hover:text-navy sm:inline">Strategy</a>
             <a href="#cv" className="hidden text-sm font-semibold text-muted hover:text-navy sm:inline">CV</a>
             <button type="button" onClick={copyPortfolioLink} className="rounded-lg border border-cobalt bg-cobalt px-3 py-2.5 text-xs font-bold text-white hover:bg-cobalt-hover sm:px-4 sm:text-sm">{copied ? 'Link copied!' : 'Copy portfolio link'}</button>
           </nav>
@@ -257,6 +258,86 @@ export function MediaBuyerPortfolio() {
               <li>• Next steps: what to test, what to monitor and what evidence is needed before scaling.</li>
             </ul>
           </article>
+        </div>
+      </section>
+
+
+      <section id="campaign-strategy" className="border-y border-line bg-cloud py-20">
+        <div className="mx-auto max-w-6xl px-5 sm:px-8">
+          <div className="max-w-3xl">
+            <p className="text-xs font-bold uppercase tracking-[.2em] text-cobalt">Meta Ads campaign strategy & audit</p>
+            <h2 className="mt-3 font-display text-3xl font-extrabold text-navy sm:text-4xl">A repeatable framework for better campaign decisions.</h2>
+            <p className="mt-4 leading-7 text-muted">I connect the business objective to the audience, offer, creative, landing page and measurement plan. This framework is an illustrative planning example, not a claim that this exact budget split or campaign outcome has been executed.</p>
+          </div>
+          <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {[
+              ['01', 'Objective & offer', 'Define the primary outcome, conversion event, offer, customer problem and success measures.'],
+              ['02', 'Campaign structure', 'Review objective, naming, campaign/ad set/ad organisation, placements and delivery settings.'],
+              ['03', 'Audience research', 'Build cold, warm and retargeting hypotheses from customer knowledge and available first-party signals.'],
+              ['04', 'Creative testing', 'Test distinct angles, hooks, formats and calls to action. Change one meaningful variable at a time where practical.'],
+              ['05', 'Landing page & tracking', 'Check message match, mobile usability, page speed, form or checkout flow, Pixel/CAPI signals and event configuration.'],
+              ['06', 'Optimisation & reporting', 'Review spend, CPM, CTR, CPC, frequency and cost per result alongside lead quality or verified business outcomes. Document learnings.'],
+            ].map(([number, title, body]) => (
+              <article key={number} className="rounded-xl border border-line bg-white p-6 shadow-card">
+                <p className="font-mono text-sm font-bold text-cobalt">{number}</p>
+                <h3 className="mt-3 font-bold text-navy">{title}</h3>
+                <p className="mt-2 text-sm leading-6 text-muted">{body}</p>
+              </article>
+            ))}
+          </div>
+          <div className="mt-8 grid gap-5 lg:grid-cols-2">
+            <article className="rounded-2xl border border-line bg-white p-7">
+              <p className="text-xs font-bold uppercase tracking-[.18em] text-cobalt">Illustrative budget planning</p>
+              <h3 className="mt-3 text-xl font-extrabold text-navy">Example allocation for a test campaign</h3>
+              <p className="mt-2 text-sm leading-6 text-muted">A starting hypothesis only. Actual allocation depends on objective, budget, audience, sales cycle and account evidence.</p>
+              <div className="mt-6 space-y-4">
+                {[
+                  ['70%', 'Core campaign', 'Validated audience and creative combinations.'],
+                  ['20%', 'Testing', 'New creative angles, formats or audience hypotheses.'],
+                  ['10%', 'Retargeting', 'Eligible warm audiences where volume and consent allow.'],
+                ].map(([share, title, body]) => (
+                  <div key={title}>
+                    <div className="flex items-center justify-between gap-3"><h4 className="text-sm font-bold text-navy">{title}</h4><span className="text-sm font-extrabold tabular-nums text-cobalt">{share}</span></div>
+                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-cloud"><div className="h-full rounded-full bg-cobalt" style={{ width: share }} /></div>
+                    <p className="mt-1 text-xs leading-5 text-muted">{body}</p>
+                  </div>
+                ))}
+              </div>
+            </article>
+            <article className="rounded-2xl border border-line bg-white p-7">
+              <p className="text-xs font-bold uppercase tracking-[.18em] text-cobalt">Creative testing matrix</p>
+              <h3 className="mt-3 text-xl font-extrabold text-navy">Test different reasons to pay attention</h3>
+              <div className="mt-5 overflow-x-auto">
+                <table className="w-full min-w-[420px] text-left text-sm">
+                  <thead><tr className="border-b border-line text-xs text-muted"><th className="pb-3 pr-3">Angle</th><th className="pb-3 pr-3">Creative idea</th><th className="pb-3">What to learn</th></tr></thead>
+                  <tbody className="divide-y divide-line text-muted">
+                    <tr><td className="py-3 pr-3 font-semibold text-navy">Problem</td><td className="py-3 pr-3">Show a recognisable customer pain point.</td><td className="py-3">Does the message resonate?</td></tr>
+                    <tr><td className="py-3 pr-3 font-semibold text-navy">Benefit</td><td className="py-3 pr-3">Demonstrate product or service value.</td><td className="py-3">Is the value clear?</td></tr>
+                    <tr><td className="py-3 pr-3 font-semibold text-navy">Proof</td><td className="py-3 pr-3">Use substantiated reviews or demonstrations.</td><td className="py-3">Does evidence build trust?</td></tr>
+                    <tr><td className="py-3 pr-3 font-semibold text-navy">Offer</td><td className="py-3 pr-3">Explain a genuine offer and its terms.</td><td className="py-3">Does the offer motivate action?</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+          <div className="mt-8 rounded-2xl border border-line bg-white p-7">
+            <h3 className="text-lg font-extrabold text-navy">Campaign audit checklist</h3>
+            <p className="mt-2 text-sm leading-6 text-muted">Checks to complete before recommending a major campaign change.</p>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {[
+                'Objective matches the business goal',
+                'Conversion event is configured and tested',
+                'Pixel / Conversions API diagnostics reviewed',
+                'Audience exclusions and overlap considered',
+                'Creative, copy and destination are consistent',
+                'Landing page works on mobile',
+                'Budget and spend pacing reviewed',
+                'Frequency and delivery trends checked',
+                'Lead quality or sales outcomes considered',
+                'Changes and learning documented',
+              ].map((item) => <div key={item} className="flex items-start gap-3 text-sm leading-5 text-muted"><span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border border-cobalt text-xs font-bold text-cobalt">✓</span>{item}</div>)}
+            </div>
+          </div>
         </div>
       </section>
 
