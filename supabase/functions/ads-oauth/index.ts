@@ -139,14 +139,42 @@ async function handleCallback(url: URL) {
   }
   const encrypted = await encrypt(JSON.stringify(token));
   const providerIdentity = platform === 'google' ? `google-${oauth.user_id}` : `${platform}-${oauth.user_id}`;
-  const { data: connection, error: connectionError } = await admin.from('ad_platform_connections').upsert({
+  const connectionValues = {
     client_org_id: oauth.client_org_id, platform, provider_identity: providerIdentity,
     account_label: `${platform[0].toUpperCase()}${platform.slice(1)} Ads`, scopes: (token.scope ?? '').split(/[ ,]+/).filter(Boolean),
     token_ciphertext: encrypted, refresh_ciphertext: token.refresh_token ? await encrypt(token.refresh_token) : null,
     token_expires_at: token.expires_in ? new Date(Date.now() + token.expires_in * 1000).toISOString() : null,
     status: 'connected', last_error: null, created_by: oauth.user_id,
-  }, { onConflict: 'client_org_id,platform,provider_identity' }).select('id').single();
-  if (connectionError || !connection) throw connectionError ?? new Error('Could not save the provider connection.');
+  };
+  // The database uses a COALESCE expression in its unique index, which PostgREST
+  // cannot target with the plain-column onConflict string. Look up then update/insert.
+  const { data: savedConnection, error: lookupConnectionError } = await admin
+    .from('ad_platform_connections')
+    .select('id')
+    .eq('client_org_id', oauth.client_org_id)
+    .eq('platform', platform)
+    .eq('provider_identity', providerIdentity)
+    .maybeSingle();
+  if (lookupConnectionError) throw lookupConnectionError;
+  let connection = savedConnection;
+  if (savedConnection) {
+    const { data, error: updateConnectionError } = await admin
+      .from('ad_platform_connections')
+      .update(connectionValues)
+      .eq('id', savedConnection.id)
+      .select('id')
+      .single();
+    if (updateConnectionError || !data) throw updateConnectionError ?? new Error('Could not update the provider connection.');
+    connection = data;
+  } else {
+    const { data, error: insertConnectionError } = await admin
+      .from('ad_platform_connections')
+      .insert(connectionValues)
+      .select('id')
+      .single();
+    if (insertConnectionError || !data) throw insertConnectionError ?? new Error('Could not save the provider connection.');
+    connection = data;
+  }
   // Never bulk-attach every account visible to a shared Meta Business Portfolio to one client.
   // When several accounts are visible, require explicit client/account mapping in the dashboard.
   for (const account of accounts) {
