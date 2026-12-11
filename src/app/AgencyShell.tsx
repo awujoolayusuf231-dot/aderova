@@ -22,7 +22,7 @@ export function AgencyShell() {
       userName={profile?.full_name ?? email}
       userEmail={email}
       onSignOut={() => void signOut()}
-      headerExtra={<><a href="https://aderova.vercel.app/media-buyer" className="rounded-lg px-2 py-2 text-xs font-semibold text-cobalt hover:bg-cobalt-subtle sm:px-3 sm:text-sm">← Back to portfolio</a><NotificationBell base="/agency" showTasks={items.some((item) => item.id === 'tasks')} /></>}
+      headerExtra={<><a href="https://aderovapulse.vercel.app/media-buyer" className="rounded-lg px-2 py-2 text-xs font-semibold text-cobalt hover:bg-cobalt-subtle sm:px-3 sm:text-sm">← Back to portfolio</a><NotificationBell base="/agency" showTasks={items.some((item) => item.id === 'tasks')} /></>}
     />
   );
 }
