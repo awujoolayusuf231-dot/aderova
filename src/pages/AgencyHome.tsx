@@ -31,7 +31,7 @@ export function AgencyHome() {
             <a href="#process" className="hover:text-white">Our approach</a>
             <Link to="/media-buyer" className="hover:text-white">Portfolio</Link>
           </nav>
-          <Link to="/sign-in" className="rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#101B35] transition hover:bg-blue-100">CRM access</Link>
+          <a href="https://aderovapulse.vercel.app/" target="_blank" rel="noreferrer" className="rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#101B35] transition hover:bg-blue-100">Open Aderova Pulse ↗</a>
         </div>
       </header>
 
@@ -102,7 +102,7 @@ export function AgencyHome() {
             <p className="mt-6 text-base leading-8 text-white/70">Aderova Pulse is the campaign operations and reporting CRM developed by Aderova Digital. It helps bring advertising accounts, campaign information, ad spend, leads and performance reporting into a more organised workspace.</p>
             <p className="mt-4 text-sm leading-7 text-white/55">We use the platform to support our agency workflows and structured client reporting. Access is currently private and invitation-based; it is not presented as an open self-service subscription.</p>
             <div className="mt-9 flex flex-wrap gap-3">
-              <Link to="/sign-in" className="rounded-lg bg-white px-5 py-3.5 text-sm font-bold text-navy hover:bg-blue-100">Aderova Pulse sign in</Link>
+              <a href="https://aderovapulse.vercel.app/" target="_blank" rel="noreferrer" className="rounded-lg bg-white px-5 py-3.5 text-sm font-bold text-navy hover:bg-blue-100">Open Aderova Pulse ↗</a>
               <Link to="/media-buyer" className="rounded-lg border border-white/25 px-5 py-3.5 text-sm font-bold text-white hover:bg-white/10">See reporting portfolio</Link>
             </div>
           </div>
@@ -147,7 +147,7 @@ export function AgencyHome() {
       <footer className="bg-[#0B1429] px-5 py-10 text-white sm:px-8">
         <div className="mx-auto flex max-w-7xl flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
           <div><p className="font-display text-sm font-extrabold uppercase tracking-[.14em]">ADEROVA <span className="text-[#9DB2FF]">DIGITAL</span></p><p className="mt-2 text-xs text-white/45">{BRAND.agencyTagline}</p></div>
-          <div className="flex flex-wrap gap-5 text-sm text-white/65"><a href="#services" className="hover:text-white">Services</a><a href="#pulse" className="hover:text-white">Aderova Pulse</a><Link to="/media-buyer" className="hover:text-white">Portfolio</Link><Link to="/sign-in" className="hover:text-white">CRM sign in</Link></div>
+          <div className="flex flex-wrap gap-5 text-sm text-white/65"><a href="#services" className="hover:text-white">Services</a><a href="#pulse" className="hover:text-white">Aderova Pulse</a><Link to="/media-buyer" className="hover:text-white">Portfolio</Link><a href="https://aderovapulse.vercel.app/" target="_blank" rel="noreferrer" className="hover:text-white">Aderova Pulse CRM ↗</a></div>
           <p className="text-xs text-white/40">© {new Date().getFullYear()} Aderova Digital</p>
         </div>
       </footer>
