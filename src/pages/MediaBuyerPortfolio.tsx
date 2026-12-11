@@ -74,6 +74,7 @@ export function MediaBuyerPortfolio() {
           <nav className="flex items-center gap-3">
             <a href="#capabilities" className="hidden text-sm font-semibold text-muted hover:text-navy sm:inline">Capabilities</a>
             <a href="#work" className="hidden text-sm font-semibold text-muted hover:text-navy sm:inline">Work sample</a>
+            <a href="#case-studies" className="hidden text-sm font-semibold text-muted hover:text-navy sm:inline">Case studies</a>
             <a href="#cv" className="hidden text-sm font-semibold text-muted hover:text-navy sm:inline">CV</a>
             <button type="button" onClick={copyPortfolioLink} className="rounded-lg border border-cobalt bg-cobalt px-3 py-2.5 text-xs font-bold text-white hover:bg-cobalt-hover sm:px-4 sm:text-sm">{copied ? 'Link copied!' : 'Copy portfolio link'}</button>
           </nav>
@@ -207,6 +208,58 @@ export function MediaBuyerPortfolio() {
         </div>
       </section>
 
+
+      <section id="case-studies" className="mx-auto max-w-6xl px-5 py-20 sm:px-8">
+        <div className="max-w-2xl">
+          <p className="text-xs font-bold uppercase tracking-[.2em] text-cobalt">Selected case studies</p>
+          <h2 className="mt-3 font-display text-3xl font-extrabold text-navy sm:text-4xl">Practical work, clearly explained.</h2>
+          <p className="mt-4 leading-7 text-muted">A look at the systems and workflows I have worked on. I separate demonstrated product work from advertising outcomes so recruiters can assess the evidence honestly.</p>
+        </div>
+        <div className="mt-10 grid gap-5 lg:grid-cols-2">
+          <article className="rounded-2xl border border-line bg-white p-7 shadow-card">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="rounded-full bg-cloud px-3 py-1 text-xs font-bold text-cobalt">CRM / Marketing analytics</span>
+              <span className="text-xs font-semibold text-muted">Aderova Pulse</span>
+            </div>
+            <h3 className="mt-5 text-xl font-extrabold text-navy">Building a central campaign reporting workspace</h3>
+            <p className="mt-3 text-sm leading-6 text-muted">Challenge: advertising activity and performance information can be spread across separate platform accounts and client workspaces.</p>
+            <p className="mt-3 text-sm leading-6 text-muted">Work: contributed to a CRM that connects advertising accounts, organises campaign data, tracks spend and presents performance information for review.</p>
+            <p className="mt-3 text-sm leading-6 text-muted">What it demonstrates: product thinking, campaign data organisation, reporting workflows and care around separating public portfolio information from private client data.</p>
+            <a href="https://aderovapulse.vercel.app/" target="_blank" rel="noreferrer" className="mt-6 inline-flex text-sm font-bold text-cobalt underline">Explore the CRM ↗</a>
+          </article>
+          <article className="rounded-2xl border border-line bg-white p-7 shadow-card">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="rounded-full bg-cloud px-3 py-1 text-xs font-bold text-cobalt">Paid social / Reporting</span>
+              <span className="text-xs font-semibold text-muted">Meta Ads workflow</span>
+            </div>
+            <h3 className="mt-5 text-xl font-extrabold text-navy">Turning campaign metrics into reviewable insights</h3>
+            <p className="mt-3 text-sm leading-6 text-muted">Objective: make campaign delivery and performance information easier to monitor in one place.</p>
+            <p className="mt-3 text-sm leading-6 text-muted">Work: use API-sourced Meta reporting data in Aderova Pulse to review spend, impressions, reach, clicks, leads and platform-reported conversions.</p>
+            <p className="mt-3 text-sm leading-6 text-muted">Evidence note: the live snapshot above combines records across connected reporting data. It is not a single-client case result, and platform conversions are not independently verified sales.</p>
+          </article>
+          <article className="rounded-2xl border border-line bg-white p-7 shadow-card">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="rounded-full bg-cloud px-3 py-1 text-xs font-bold text-cobalt">E-commerce</span>
+              <span className="text-xs font-semibold text-muted">Shopify & web operations</span>
+            </div>
+            <h3 className="mt-5 text-xl font-extrabold text-navy">Supporting the customer journey beyond the ad</h3>
+            <p className="mt-3 text-sm leading-6 text-muted">Experience: Shopify store development and e-commerce operations, including product organisation, store structure, website content and customer-facing improvements.</p>
+            <p className="mt-3 text-sm leading-6 text-muted">Why it matters for media buying: campaign performance depends on more than the ad itself. Landing-page clarity, product presentation and the checkout journey all influence what happens after a click.</p>
+            <p className="mt-3 text-xs leading-5 text-muted">No client names, private screenshots or unverified conversion lifts are claimed in this summary.</p>
+          </article>
+          <article className="rounded-2xl border border-line bg-cloud p-7">
+            <p className="text-xs font-bold uppercase tracking-[.18em] text-cobalt">How I report</p>
+            <h3 className="mt-4 text-xl font-extrabold text-navy">Metrics with context, not vanity numbers.</h3>
+            <ul className="mt-4 space-y-3 text-sm leading-6 text-muted">
+              <li>• Delivery: spend, impressions and reach.</li>
+              <li>• Engagement: clicks and click-through behaviour where available.</li>
+              <li>• Outcomes: leads and platform-reported conversions, with attribution limitations stated.</li>
+              <li>• Next steps: what to test, what to monitor and what evidence is needed before scaling.</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
       <section className="mx-auto max-w-6xl px-5 py-20 sm:px-8">
         <div className="max-w-2xl">
           <p className="text-xs font-bold uppercase tracking-[.2em] text-cobalt">How I work</p>
@@ -221,7 +274,7 @@ export function MediaBuyerPortfolio() {
         <p className="text-xs font-bold uppercase tracking-[.2em] text-blue-200">Open to remote opportunities</p>
         <h2 className="mx-auto mt-4 max-w-2xl font-display text-3xl font-extrabold sm:text-4xl">Let's make campaign decisions clearer and smarter.</h2>
         <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-white/65">Available to discuss remote media buying opportunities, campaign support and performance reporting.</p>
-        <Link to="/sign-in" className="mt-8 inline-flex rounded-lg bg-white px-5 py-3 text-sm font-bold text-navy hover:bg-blue-50">View the CRM sign-in</Link>
+        <a href="mailto:hello@aderovapulse.vercel.app?subject=Media%20Buying%20Opportunity" className="mt-8 inline-flex rounded-lg bg-white px-5 py-3 text-sm font-bold text-navy hover:bg-blue-50">Contact me about an opportunity</a>
       </section>
 
       <section id="cv" className="cv-print-root mx-auto max-w-6xl px-5 py-20 sm:px-8">
