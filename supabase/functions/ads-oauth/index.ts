@@ -66,7 +66,7 @@ async function authorizeUser(req: Request, clientId: string, userId: string) {
 function buildAuthUrl(platform: Platform, state: string) {
   if (platform === 'meta') {
     const url = new URL('https://www.facebook.com/v23.0/dialog/oauth');
-    url.search = new URLSearchParams({ client_id: required('META_APP_ID'), redirect_uri: callbackUrl, state, response_type: 'code', scope: 'ads_read,read_insights,business_management' }).toString();
+    url.search = new URLSearchParams({ client_id: required('META_APP_ID'), redirect_uri: callbackUrl, state, response_type: 'code', scope: 'ads_read,business_management' }).toString();
     return url.toString();
   }
   if (platform === 'google') {
