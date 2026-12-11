@@ -203,6 +203,12 @@ async function handleCallback(url: URL) {
         ? await admin.from('meta_page_connections').update(pageValues).eq('id', existingPage.id)
         : await admin.from('meta_page_connections').insert(pageValues);
       if (pageWrite.error) throw pageWrite.error;
+      const subscription = await responseJson(`https://graph.facebook.com/v23.0/${encodeURIComponent(String(target.id))}/subscribed_apps?${new URLSearchParams({ subscribed_fields: 'leadgen', access_token: target.access_token })}`, { method: 'POST' });
+      if (!subscription.success) throw new Error('Meta did not confirm the Page lead webhook subscription.');
+      const { error: subscriptionUpdateError } = await admin.from('meta_page_connections')
+        .update({ status: 'subscribed', subscribed_at: new Date().toISOString(), last_error: null })
+        .eq('page_id', String(target.id));
+      if (subscriptionUpdateError) throw subscriptionUpdateError;
     }
   }
   // Never bulk-attach every account visible to a shared Meta Business Portfolio to one client.
