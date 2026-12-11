@@ -174,7 +174,7 @@ Deno.serve(async (req) => {
   const url = new URL(req.url);
   if (req.method === 'GET') {
     try { return await handleCallback(url); }
-    catch (error) { console.error('Ads OAuth callback failed:', error instanceof Error ? error.message : 'unknown'); return redirect(`${(Deno.env.get('APP_URL') ?? '').replace(/\/+$/, '')}/agency/ad-accounts?oauth=error`); }
+    catch (error) { const detail = error instanceof Error ? (error.stack ?? error.message) : typeof error === 'string' ? error : (() => { try { return JSON.stringify(error); } catch { return String(error); } })(); console.error('Ads OAuth callback failed:', detail); return redirect(`${(Deno.env.get('APP_URL') ?? '').replace(/\/+$/, '')}/agency/ad-accounts?oauth=error`); }
   }
   if (req.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   try {
