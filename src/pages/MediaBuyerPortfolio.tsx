@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Logo } from '@/components/ui/Logo';
 
@@ -17,7 +18,54 @@ const workflow = [
   ['04', 'Report clearly', 'Summarise spend, outcomes, learnings and the next optimisation priorities.'],
 ];
 
+type PortfolioStats = {
+  spend: number; impressions: number; reach: number; clicks: number;
+  leads: number; conversions: number; first_date: string | null;
+  last_date: string | null; last_updated_at: string | null;
+};
+
+const PORTFOLIO_STATS_URL = 'https://atdpobwfhzravvkcsdxc.supabase.co/functions/v1/portfolio-stats';
+
 export function MediaBuyerPortfolio() {
+  const [stats, setStats] = useState<PortfolioStats | null>(null);
+  const [statsError, setStatsError] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const loadStats = async () => {
+      try {
+        const response = await fetch(PORTFOLIO_STATS_URL, { cache: 'no-store' });
+        if (!response.ok) throw new Error('Could not load portfolio metrics.');
+        const data = await response.json();
+        if (active) {
+          setStats(data);
+          setStatsError(false);
+        }
+      } catch {
+        if (active) setStatsError(true);
+      }
+    };
+    void loadStats();
+    const interval = window.setInterval(() => void loadStats(), 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, []);
+
+  const copyPortfolioLink = async () => {
+    try {
+      await navigator.clipboard.writeText('https://aderovapulse.vercel.app/media-buyer');
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  const formatNumber = (value: number) => new Intl.NumberFormat('en-NG', { maximumFractionDigits: 0 }).format(value ?? 0);
+  const formatSpend = (value: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(value ?? 0);
+
   return (
     <main className="min-h-screen bg-white text-ink">
       <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">
@@ -26,7 +74,7 @@ export function MediaBuyerPortfolio() {
           <nav className="flex items-center gap-3">
             <a href="#capabilities" className="hidden text-sm font-semibold text-muted hover:text-navy sm:inline">Capabilities</a>
             <a href="#work" className="hidden text-sm font-semibold text-muted hover:text-navy sm:inline">Work sample</a>
-            <Link to="/sign-in" className="rounded-lg bg-navy px-4 py-2.5 text-sm font-semibold text-white hover:bg-navy-700">CRM sign in</Link>
+            <button type="button" onClick={copyPortfolioLink} className="rounded-lg border border-cobalt bg-cobalt px-3 py-2.5 text-xs font-bold text-white hover:bg-cobalt-hover sm:px-4 sm:text-sm">{copied ? 'Link copied!' : 'Copy portfolio link'}</button>
           </nav>
         </div>
       </header>
@@ -92,21 +140,32 @@ export function MediaBuyerPortfolio() {
         </div>
       </section>
 
-      <section className="border-y border-line bg-white py-16">
-        <div className="mx-auto max-w-6xl px-5 sm:px-8">
-          <p className="text-xs font-bold uppercase tracking-[.2em] text-cobalt">Verified reporting snapshot</p>
-          <h2 className="mt-3 max-w-2xl font-display text-3xl font-extrabold text-navy sm:text-4xl">Meta Ads performance data tracked in Aderova Pulse.</h2>
-          <p className="mt-4 max-w-3xl text-sm leading-6 text-muted">Aggregated from API-sourced ad reporting records in the CRM across 24 campaigns, covering 18 November–11 December 2026. These are combined platform-reported figures, not the result of one campaign or one client.</p>
-          <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-5">
-            {[
-              ['₦285,988.01', 'Reported ad spend'],
-              ['77,531', 'Impressions'],
-              ['67,530', 'Reported reach'],
-              ['2,058', 'Clicks'],
-              ['45', 'Platform conversions'],
-            ].map(([value, label]) => <div key={label} className="rounded-xl border border-line bg-cloud p-4"><p className="text-xl font-extrabold tabular-nums text-navy sm:text-2xl">{value}</p><p className="mt-2 text-xs leading-5 text-muted">{label}</p></div>)}
+      <section className="border-y border-line bg-white py-14 sm:py-16">
+        <div className="mx-auto max-w-6xl px-4 sm:px-8">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[.2em] text-cobalt">Live reporting snapshot</p>
+              <h2 className="mt-3 max-w-2xl font-display text-2xl font-extrabold text-navy sm:text-4xl">Meta Ads performance tracked in Aderova Pulse.</h2>
+            </div>
+            <span className="text-xs text-muted">{stats?.last_updated_at ? `Data last synced: ${new Date(stats.last_updated_at).toLocaleString()}` : 'Connecting to live reporting…'}</span>
           </div>
-          <p className="mt-4 text-xs leading-5 text-muted">Additional API-reported leads: 20. Metrics are aggregated across multiple campaigns and may use different attribution settings. Platform conversions are not independently verified purchases or revenue. Reach is summed from reported campaign/ad rows and is not deduplicated across campaigns. Client identities and account details are intentionally withheld.</p>
+          <p className="mt-3 max-w-3xl text-sm leading-6 text-muted">Aggregated API-reported results across connected Meta ad reporting records for the most recent 90 days. These are combined figures, not the result of one campaign or one client.</p>
+          <div className="mt-7 grid min-w-0 grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-5">
+            {[
+              [stats ? formatSpend(stats.spend) : '—', 'Reported ad spend'],
+              [stats ? formatNumber(stats.impressions) : '—', 'Impressions'],
+              [stats ? formatNumber(stats.reach) : '—', 'Reported reach*'],
+              [stats ? formatNumber(stats.clicks) : '—', 'Clicks'],
+              [stats ? formatNumber(stats.conversions) : '—', 'Platform conversions'],
+            ].map(([value, label]) => <div key={label} className="min-w-0 rounded-xl border border-line bg-cloud p-3 sm:p-4">
+              <p className="break-words text-[clamp(1rem,3.8vw,1.5rem)] font-extrabold leading-tight tabular-nums text-navy">{value}</p>
+              <p className="mt-2 text-xs leading-5 text-muted">{label}</p>
+            </div>)}
+          </div>
+          <div className="mt-4 flex flex-col gap-1 text-xs leading-5 text-muted">
+            <p>{stats ? `Also ${formatNumber(stats.leads)} platform-reported leads.` : statsError ? 'Live metrics are temporarily unavailable. Please refresh later.' : 'Loading current reporting metrics…'} Data refreshes on this page every minute; Meta account data is synced by Aderova every five minutes.</p>
+            <p>*Reach is summed across ad records and is not deduplicated across campaigns. Platform conversions are not independently verified purchases or revenue. Client names and account identifiers are not published.</p>
+          </div>
         </div>
       </section>
 
