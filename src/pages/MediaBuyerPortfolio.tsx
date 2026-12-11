@@ -202,7 +202,7 @@ export function MediaBuyerPortfolio() {
                   'Building with account separation and access controls in mind.',
                 ].map((point) => <li key={point} className="flex gap-3"><span className="font-bold text-success">✓</span><span>{point}</span></li>)}
               </ul>
-              <a href="/sign-in" target="_blank" rel="noreferrer" className="mt-8 inline-flex items-center gap-2 rounded-lg bg-cobalt px-5 py-3 text-sm font-semibold text-white hover:bg-cobalt-hover">Open Aderova Pulse <span aria-hidden="true">↗</span></a>
+              <a href="/sign-in" className="mt-8 inline-flex items-center gap-2 rounded-lg bg-cobalt px-5 py-3 text-sm font-semibold text-white hover:bg-cobalt-hover">Open Aderova Pulse <span aria-hidden="true">↗</span></a>
               <p className="mt-3 text-xs leading-5 text-muted">The CRM is a private application. Sign-in is required; this public portfolio does not expose client accounts, ad spend or customer data.</p>
             </div>
           </div>
@@ -226,7 +226,7 @@ export function MediaBuyerPortfolio() {
             <p className="mt-3 text-sm leading-6 text-muted">Challenge: advertising activity and performance information can be spread across separate platform accounts and client workspaces.</p>
             <p className="mt-3 text-sm leading-6 text-muted">Work: contributed to a CRM that connects advertising accounts, organises campaign data, tracks spend and presents performance information for review.</p>
             <p className="mt-3 text-sm leading-6 text-muted">What it demonstrates: product thinking, campaign data organisation, reporting workflows and care around separating public portfolio information from private client data.</p>
-            <a href="https://aderovapulse.vercel.app/" target="_blank" rel="noreferrer" className="mt-6 inline-flex text-sm font-bold text-cobalt underline">Explore the CRM ↗</a>
+            <a href="https://aderovapulse.vercel.app/app" className="mt-6 inline-flex text-sm font-bold text-cobalt underline">Explore the CRM ↗</a>
           </article>
           <article className="rounded-2xl border border-line bg-white p-7 shadow-card">
             <div className="flex flex-wrap items-center justify-between gap-3">
