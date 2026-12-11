@@ -46,7 +46,7 @@ function EmailLinkForm() {
 
   const onSubmit = handleSubmit(async ({ email }) => {
     setFormError(null);
-    const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin } });
+    const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: `${window.location.origin}/app` } });
     if (error) setFormError('We could not send the sign-in link. Please try again in a moment.');
     else setSentTo(email);
   });
@@ -74,7 +74,7 @@ export function SignIn() {
   const [mode, setMode] = useState<'password' | 'link'>('password');
 
   if (status === 'loading') return <FullPageSpinner />;
-  if (status === 'ready' || status === 'error') return <Navigate to="/" replace />;
+  if (status === 'ready' || status === 'error') return <Navigate to="/app" replace />;
 
   const tab = (active: boolean) =>
     cn('flex-1 rounded-md px-3 py-2 text-sm font-semibold transition-colors', active ? 'bg-white text-navy shadow-card' : 'text-muted hover:text-ink');
