@@ -125,14 +125,10 @@ async function syncMeta(accountId: string, token: any, range: {start:string;end:
   // still display their actual budget and status.
   let campaignUrl: string | null = `https://graph.facebook.com/v23.0/act_${encodeURIComponent(accountId)}/campaigns?fields=id,name,effective_status,objective,daily_budget,lifetime_budget&limit=500&access_token=${encodeURIComponent(token.access_token)}`;
   const campaignRows: any[] = [];
-  try {
-    while (campaignUrl) {
-      const page = await providerJson(campaignUrl);
-      campaignRows.push(...(page.data ?? []));
-      campaignUrl = page.paging?.next ?? null;
-    }
-  } catch {
-    // Keep any valid insight rows if campaign metadata cannot be read.
+  while (campaignUrl) {
+    const page = await providerJson(campaignUrl);
+    campaignRows.push(...(page.data ?? []));
+    campaignUrl = page.paging?.next ?? null;
   }
 
   for (const detail of campaignRows) {
