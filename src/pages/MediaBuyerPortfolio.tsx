@@ -74,6 +74,7 @@ export function MediaBuyerPortfolio() {
           <nav className="flex items-center gap-3">
             <a href="#capabilities" className="hidden text-sm font-semibold text-muted hover:text-navy sm:inline">Capabilities</a>
             <a href="#work" className="hidden text-sm font-semibold text-muted hover:text-navy sm:inline">Work sample</a>
+            <a href="#cv" className="hidden text-sm font-semibold text-muted hover:text-navy sm:inline">CV</a>
             <button type="button" onClick={copyPortfolioLink} className="rounded-lg border border-cobalt bg-cobalt px-3 py-2.5 text-xs font-bold text-white hover:bg-cobalt-hover sm:px-4 sm:text-sm">{copied ? 'Link copied!' : 'Copy portfolio link'}</button>
           </nav>
         </div>
@@ -222,6 +223,53 @@ export function MediaBuyerPortfolio() {
         <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-white/65">Available to discuss remote media buying opportunities, campaign support and performance reporting.</p>
         <Link to="/sign-in" className="mt-8 inline-flex rounded-lg bg-white px-5 py-3 text-sm font-bold text-navy hover:bg-blue-50">View the CRM sign-in</Link>
       </section>
+
+      <section id="cv" className="cv-print-root mx-auto max-w-6xl px-5 py-20 sm:px-8">
+        <div className="cv-no-print flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[.2em] text-cobalt">Curriculum vitae</p>
+            <h2 className="mt-3 font-display text-3xl font-extrabold text-navy sm:text-4xl">Professional profile & experience.</h2>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">A concise version of my CV is included here for recruiters. You can print or save this section as a PDF.</p>
+          </div>
+          <button type="button" onClick={() => window.print()} className="rounded-lg bg-cobalt px-5 py-3 text-sm font-bold text-white hover:bg-cobalt-hover">Download CV / Save as PDF</button>
+        </div>
+        <article className="mt-8 rounded-2xl border border-line bg-white p-6 shadow-card sm:p-10">
+          <div className="border-b border-line pb-5">
+            <h2 className="font-display text-2xl font-extrabold text-navy">AWUJOOLA YUSUF BABATUNDE</h2>
+            <p className="mt-1 text-sm font-bold tracking-wide text-cobalt">MEDIA BUYER | PAID ADVERTISING | DIGITAL MARKETING</p>
+            <p className="mt-3 text-sm text-muted">Lagos, Nigeria · 07073634507 · hello@aderovapulse.vercel.app</p>
+            <a className="mt-1 inline-block text-sm font-semibold text-cobalt underline" href="https://www.linkedin.com/in/yusuf-babatunde-awujoola-305290439" target="_blank" rel="noreferrer">linkedin.com/in/yusuf-babatunde-awujoola-305290439</a>
+          </div>
+          <div className="mt-6 grid gap-7 md:grid-cols-[1.4fr_.8fr]">
+            <div className="space-y-6">
+              <section>
+                <h3 className="text-xs font-extrabold uppercase tracking-[.16em] text-navy">Professional summary</h3>
+                <p className="mt-2 text-sm leading-6 text-muted">Digital marketing and e-commerce professional with 8+ years of experience across Shopify store development, e-commerce operations, content creation and digital growth support. Practical experience with Meta Ads workflows, campaign monitoring and performance reporting, supported by knowledge of landing pages, customer journeys, SEO and analytics. Building Aderova Pulse CRM to organise advertising performance data and make campaign reporting easier to interpret.</p>
+              </section>
+              <section>
+                <h3 className="text-xs font-extrabold uppercase tracking-[.16em] text-navy">Professional experience</h3>
+                <div className="mt-3 space-y-4">
+                  <div><div className="flex flex-wrap justify-between gap-2"><h4 className="text-sm font-bold text-navy">Independent E-commerce & Shopify Specialist</h4><span className="text-xs font-bold text-cobalt">2017–2025</span></div><p className="mt-1 text-sm leading-6 text-muted">Freelance / client projects. Developed and supported Shopify stores; handled store setup, product organisation, page structure and customer-facing improvements. Worked with Shopify, WooCommerce, WordPress, Elementor and Klaviyo, alongside SEO and conversion-focused store improvements.</p></div>
+                  <div><div className="flex flex-wrap justify-between gap-2"><h4 className="text-sm font-bold text-navy">Content Writer & Digital Content Specialist</h4><span className="text-xs font-bold text-cobalt">2018–2025</span></div><p className="mt-1 text-sm leading-6 text-muted">Freelance / independent projects. Created articles, blog content, website copy and promotional content; applied SEO principles and audience-focused messaging for different brands and marketing objectives.</p></div>
+                  <div><div className="flex flex-wrap justify-between gap-2"><h4 className="text-sm font-bold text-navy">Digital Marketing & Meta Ads Projects</h4><span className="text-xs font-bold text-cobalt">2024–2025</span></div><p className="mt-1 text-sm leading-6 text-muted">Practical project experience with Meta Ads campaign workflows, campaign monitoring and reviewing available performance metrics. Considered audience, creative, landing-page experience and lead or conversion tracking.</p></div>
+                </div>
+              </section>
+              <section>
+                <h3 className="text-xs font-extrabold uppercase tracking-[.16em] text-navy">Selected project</h3>
+                <h4 className="mt-2 text-sm font-bold text-navy">Aderova Pulse CRM · 2025</h4>
+                <p className="mt-1 text-sm leading-6 text-muted">Building a campaign reporting CRM to organise advertising accounts, campaign metrics, spend and performance reporting in one workspace. The project demonstrates product development and reporting workflows; it is not presented as proof of client revenue or campaign outcomes.</p>
+              </section>
+            </div>
+            <aside className="space-y-6">
+              <section><h3 className="text-xs font-extrabold uppercase tracking-[.16em] text-navy">Core skills</h3><ul className="mt-2 space-y-2 text-sm leading-5 text-muted">{['Meta Ads campaign setup and monitoring','Campaign performance tracking and reporting','Audience and market research','Ad spend and budget monitoring','Creative and landing-page coordination','E-commerce strategy and Shopify operations','SEO and content marketing','Marketing analytics and CRM workflows'].map((item) => <li key={item}>• {item}</li>)}</ul></section>
+              <section><h3 className="text-xs font-extrabold uppercase tracking-[.16em] text-navy">Tools & platforms</h3><p className="mt-2 text-sm leading-6 text-muted">Meta Ads Manager, Shopify, WordPress, WooCommerce, Elementor, Klaviyo, Google Analytics, SEO tools, Supabase, HTML, CSS and JavaScript.</p></section>
+              <section><h3 className="text-xs font-extrabold uppercase tracking-[.16em] text-navy">Education</h3><p className="mt-2 text-sm font-bold text-navy">Miva Open University</p><p className="text-sm text-muted">Computer Science</p></section>
+              <section><h3 className="text-xs font-extrabold uppercase tracking-[.16em] text-navy">Work preference</h3><p className="mt-2 text-sm text-muted">Remote opportunities · Media Buyer · Paid Advertising Specialist · Digital Marketing Specialist</p></section>
+            </aside>
+          </div>
+        </article>
+      </section>
+
       <footer className="border-t border-line bg-white px-5 py-7 text-center text-xs text-muted">
         © {new Date().getFullYear()} Awujoola Yusuf Babatunde • Media Buyer Portfolio
       </footer>
