@@ -32,6 +32,7 @@ import { SignIn } from '@/pages/SignIn';
 import { MediaBuyerPortfolio } from '@/pages/MediaBuyerPortfolio';
 import { AgencyHome } from '@/pages/AgencyHome';
 import { useAuth } from '@/features/auth/useAuth';
+import { PrivacyPolicyPage, TermsOfServicePage } from '@/pages/LegalPages';
 
 interface ModuleConfig {
   path: string;
@@ -72,6 +73,8 @@ export function App() {
   return (
     <Routes>
       <Route path="/" element={<AgencyHome />} />
+      <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+      <Route path="/terms-of-service" element={<TermsOfServicePage />} />
       <Route path="/app" element={<RootRedirect />} />
       <Route path="/sign-in" element={<SignIn />} />
       <Route path="/media-buyer" element={<MediaBuyerPortfolio />} />
