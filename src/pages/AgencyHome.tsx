@@ -147,7 +147,7 @@ export function AgencyHome() {
       <footer className="bg-[#0B1429] px-5 py-10 text-white sm:px-8">
         <div className="mx-auto flex max-w-7xl flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
           <div><p className="font-display text-sm font-extrabold uppercase tracking-[.14em]">ADEROVA <span className="text-[#9DB2FF]">DIGITAL</span></p><p className="mt-2 text-xs text-white/45">{BRAND.agencyTagline}</p></div>
-          <div className="flex flex-wrap gap-5 text-sm text-white/65"><a href="#services" className="hover:text-white">Services</a><a href="#pulse" className="hover:text-white">Aderova Pulse</a><Link to="/media-buyer" className="hover:text-white">Portfolio</Link><a href="https://aderovapulse.vercel.app/app" className="hover:text-white">Aderova Pulse CRM ↗</a></div>
+          <div className="flex flex-wrap gap-5 text-sm text-white/65"><a href="#services" className="hover:text-white">Services</a><a href="#pulse" className="hover:text-white">Aderova Pulse</a><Link to="/media-buyer" className="hover:text-white">Portfolio</Link><Link to="/privacy-policy" className="hover:text-white">Privacy Policy</Link><Link to="/terms-of-service" className="hover:text-white">Terms of Service</Link><a href="https://aderovapulse.vercel.app/app" className="hover:text-white">Aderova Pulse CRM ↗</a></div>
           <p className="text-xs text-white/40">© {new Date().getFullYear()} Aderova Digital</p>
         </div>
       </footer>
