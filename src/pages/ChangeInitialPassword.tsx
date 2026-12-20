@@ -11,6 +11,14 @@ import { supabase } from '@/lib/supabase';
 
 type ReturnLocation = { pathname?: string; search?: string; hash?: string };
 
+async function isPasswordChangeAlreadyCompleted(error: unknown): Promise<boolean> {
+  if (typeof error !== 'object' || error === null || !('context' in error) || !(error.context instanceof Response)) {
+    return false;
+  }
+  const body: unknown = await error.context.clone().json().catch(() => null);
+  return typeof body === 'object' && body !== null && 'error' in body && body.error === 'password_change_not_required';
+}
+
 async function passwordChangeError(error: unknown): Promise<Error> {
   if (typeof error === 'object' && error !== null && 'context' in error && error.context instanceof Response) {
     const body: unknown = await error.context.clone().json().catch(() => null);
@@ -53,7 +61,11 @@ export function ChangeInitialPassword() {
       const { error: functionError } = await supabase.functions.invoke('complete-initial-password-change', {
         body: { currentPassword: currentPassword.trim(), newPassword },
       });
-      if (functionError) throw await passwordChangeError(functionError);
+      // A previous request may already have saved the password while this browser
+      // still holds a stale JWT. Treat the server's already-completed response as success.
+      if (functionError && !(await isPasswordChangeAlreadyCompleted(functionError))) {
+        throw await passwordChangeError(functionError);
+      }
       const { error: refreshError } = await supabase.auth.refreshSession();
       if (refreshError) throw new Error(refreshError.message);
     },
