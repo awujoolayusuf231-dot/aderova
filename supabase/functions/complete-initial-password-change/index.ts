@@ -39,30 +39,37 @@ Deno.serve(async (req: Request) => {
   }
 
   const url = Deno.env.get('SUPABASE_URL');
-  const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('SUPABASE_PUBLISHABLE_KEY');
   const adminKey = serviceKey();
   const authorization = req.headers.get('Authorization') ?? '';
-  if (!url || !anonKey || !adminKey) return json({ error: 'server_not_configured' }, 503);
+  if (!url || !adminKey) return json({ error: 'server_not_configured' }, 503);
   if (!authorization.startsWith('Bearer ')) return json({ error: 'unauthorized' }, 401);
 
-  const userClient = createClient(url, anonKey, {
-    global: { headers: { Authorization: authorization } },
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
   const accessToken = authorization.slice('Bearer '.length).trim();
   if (!accessToken) return json({ error: 'unauthorized' }, 401);
-  // Pass the request JWT explicitly. A stateless Edge Function client has no persisted
-  // browser session, so getUser() without a token can intermittently resolve no session.
-  const { data: authData, error: authError } = await userClient.auth.getUser(accessToken);
-  const user = authData.user;
-  if (authError || !user) return json({ error: 'unauthorized' }, 401);
+
+  // Validate asymmetric Supabase JWTs through JWKS claims verification, then
+  // load the authoritative user record with the service-role client.
+  const verifier = createClient(url, Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('SUPABASE_PUBLISHABLE_KEY') ?? adminKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const { data: claimsData, error: claimsError } = await verifier.auth.getClaims(accessToken);
+  const userId = claimsData?.claims?.sub;
+  if (claimsError || typeof userId !== 'string' || !userId) {
+    return json({ error: 'unauthorized', message: 'Your invitation session is no longer valid. Reopen the latest invitation link.' }, 401);
+  }
+
+  const admin = createClient(url, adminKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  const { data: userData, error: userError } = await admin.auth.admin.getUserById(userId);
+  const user = userData?.user;
+  if (userError || !user) return json({ error: 'unauthorized', message: 'The invited account could not be verified.' }, 401);
   if (user.app_metadata?.must_change_password !== true) return json({ error: 'password_change_not_required' }, 409);
 
   // A valid authenticated session from the invitation email's one-time sign-in link
   // is sufficient proof of mailbox ownership. This lets invitees set their own password
   // even when they never received or no longer know an initial password.
   if (currentPassword) {
-    const { data: verified, error: passwordError } = await userClient.auth.signInWithPassword({
+    const verifierForPassword = createClient(url, Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('SUPABASE_PUBLISHABLE_KEY') ?? adminKey, { auth: { autoRefreshToken: false, persistSession: false } });
+    const { data: verified, error: passwordError } = await verifierForPassword.auth.signInWithPassword({
       email: user.email ?? '',
       password: currentPassword,
     });
@@ -73,7 +80,6 @@ Deno.serve(async (req: Request) => {
     return json({ error: 'email_not_verified', message: 'Open the secure sign-in link sent to your invited email, then try again.' }, 403);
   }
 
-  const admin = createClient(url, adminKey, { auth: { autoRefreshToken: false, persistSession: false } });
   const { error: updateError } = await admin.auth.admin.updateUserById(user.id, {
     password: newPassword,
     app_metadata: { ...user.app_metadata, must_change_password: false },
