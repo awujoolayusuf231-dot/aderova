@@ -2,7 +2,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
+  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info, x-supabase-api-version',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 const json = (body: unknown, status = 200) =>
@@ -49,7 +49,11 @@ Deno.serve(async (req: Request) => {
     global: { headers: { Authorization: authorization } },
     auth: { autoRefreshToken: false, persistSession: false },
   });
-  const { data: authData, error: authError } = await userClient.auth.getUser();
+  const accessToken = authorization.slice('Bearer '.length).trim();
+  if (!accessToken) return json({ error: 'unauthorized' }, 401);
+  // Pass the request JWT explicitly. A stateless Edge Function client has no persisted
+  // browser session, so getUser() without a token can intermittently resolve no session.
+  const { data: authData, error: authError } = await userClient.auth.getUser(accessToken);
   const user = authData.user;
   if (authError || !user) return json({ error: 'unauthorized' }, 401);
   if (user.app_metadata?.must_change_password !== true) return json({ error: 'password_change_not_required' }, 409);
