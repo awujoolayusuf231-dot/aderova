@@ -63,11 +63,18 @@ export function ChangeInitialPassword() {
       });
       // A previous request may already have saved the password while this browser
       // still holds a stale JWT. Treat the server's already-completed response as success.
-      if (functionError && !(await isPasswordChangeAlreadyCompleted(functionError))) {
+      const alreadyCompleted = functionError
+        ? await isPasswordChangeAlreadyCompleted(functionError)
+        : false;
+      if (functionError && !alreadyCompleted) {
         throw await passwordChangeError(functionError);
       }
       const { error: refreshError } = await supabase.auth.refreshSession();
-      if (refreshError) throw new Error(refreshError.message);
+      if (refreshError) {
+        // The password is already saved on the server. If the old refresh token
+        // cannot be renewed, clear the stale session and send the user to sign in.
+        await supabase.auth.signOut();
+      }
     },
     onSuccess: async () => {
       setCurrentPassword('');
