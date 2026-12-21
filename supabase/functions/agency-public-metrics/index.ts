@@ -58,19 +58,19 @@ Deno.serve(async (req: Request) => {
       { count: activeClients, error: clientsError },
       { count: activeCampaigns, error: campaignsError },
       { count: campaignRows, error: metricsError },
-      { data: adMetrics, error: adsError },
       { data: leadStats, error: leadsError },
       { data: commerce, error: commerceError },
+      { data: campaignMetrics, error: campaignDataError },
     ] = await Promise.all([
       admin.from("organizations").select("id", { count: "exact", head: true }).eq("type", "client").eq("status", "active"),
       admin.from("campaigns").select("id", { count: "exact", head: true }).eq("status", "active"),
       admin.from("campaign_daily_metrics").select("id", { count: "exact", head: true }).gte("metric_date", from).lte("metric_date", to),
-      admin.from("ad_daily_metrics").select("spend,impressions,clicks,platform_leads,metric_date").gte("metric_date", from).lte("metric_date", to),
       admin.rpc("lead_stats", { p_from: from, p_to: to, p_client: null }),
       admin.rpc("commerce_summary", { p_from: from, p_to: to, p_client: null, p_currency: null, p_report_currency: null }),
+      admin.from("campaign_daily_metrics").select("spend,client_org_id,organizations:client_org_id(base_currency)").gte("metric_date", from).lte("metric_date", to),
     ]);
 
-    const errors = [clientsError, campaignsError, metricsError, adsError, leadsError, commerceError].filter(Boolean);
+    const errors = [clientsError, campaignsError, metricsError, leadsError, commerceError, campaignDataError].filter(Boolean);
     if (errors.length) {
       console.error("Pulse metrics query failed:", errors.map(e => e?.message).join(" | "));
       return json({ error: "Metrics could not be loaded" }, 503);
@@ -98,6 +98,43 @@ Deno.serve(async (req: Request) => {
       .lte("metric_date", to);
     if (campaignMetricResult.error) return json({ error: "Campaign metrics could not be loaded" }, 503);
     for (const row of campaignMetricResult.data || []) {
+      const relation = row.organizations as unknown as { base_currency?: string } | null;
+      const currency = relation?.base_currency || "NGN";
+      spendByCurrency[currency] = (spendByCurrency[currency] || 0) + Number(row.spend || 0);
+    }
+
+    const commerceRows = commerce || [];
+    const paidOrders = commerceRows.reduce((sum, row) => sum + Number(row.orders_counted || 0), 0);
+    const paidOrderValueByCurrency: Record<string, number> = {};
+    for (const row of commerceRows) {
+      const currency = String(row.currency || "NGN").trim();
+      paidOrderValueByCurrency[currency] = Number(row.net_revenue || 0);
+    }
+
+    return json({
+      agency: "Aderova Digital",
+      source: "Aderova Pulse CRM",
+      window: { from, to, days: 30 },
+      metrics: {
+        activeClients: activeClients || 0,
+        activeCampaigns: activeCampaigns || 0,
+        campaignDaysWithMetrics: campaignRows || 0,
+        leads: Number(leadStats?.[0]?.total || 0),
+        qualifiedLeads: Number(leadStats?.[0]?.qualified || 0),
+        wonLeads: Number(leadStats?.[0]?.won || 0),
+        paidOrders,
+        paidOrderValueByCurrency,
+        campaignSpendByCurrency: spendByCurrency,
+      },
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error("Pulse metrics endpoint failed:", error instanceof Error ? error.name : "unknown");
+    return json({ error: "Metrics temporarily unavailable" }, 503);
+  }
+});    const spendByCurrency: Record<string, number> = {};
+    // Only aggregate spend by its original reporting currency; never add unlike currencies.
+    for (const row of campaignMetrics || []) {
       const relation = row.organizations as unknown as { base_currency?: string } | null;
       const currency = relation?.base_currency || "NGN";
       spendByCurrency[currency] = (spendByCurrency[currency] || 0) + Number(row.spend || 0);
